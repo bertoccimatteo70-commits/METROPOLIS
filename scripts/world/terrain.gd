@@ -37,16 +37,21 @@ func _ready() -> void:
 func _build_material() -> void:
 	_material = ShaderMaterial.new()
 	_material.shader = TERRAIN_SHADER
-	# Colors are set from code so the source_color hint converts sRGB to linear.
-	_material.set_shader_parameter("grass_light", Color("5f8f4b"))
-	_material.set_shader_parameter("grass_dark", Color("3d6234"))
-	_material.set_shader_parameter("dry_grass", Color("8b8252"))
-	_material.set_shader_parameter("sand", Color("c7b486"))
-	_material.set_shader_parameter("seabed", Color("4d6047"))
-	_material.set_shader_parameter("rock", Color("68685d"))
-	_material.set_shader_parameter("grid_color", Color("1b2b1d"))
+	# Code-set uniforms do not pass through source_color, so the sRGB palette
+	# is linearized before it reaches the shader.
+	_material.set_shader_parameter("grass_light", _srgb("5f8f4b"))
+	_material.set_shader_parameter("grass_dark", _srgb("3d6234"))
+	_material.set_shader_parameter("dry_grass", _srgb("8b8252"))
+	_material.set_shader_parameter("sand", _srgb("c7b486"))
+	_material.set_shader_parameter("seabed", _srgb("4d6047"))
+	_material.set_shader_parameter("rock", _srgb("68685d"))
+	_material.set_shader_parameter("grid_color", _srgb("1b2b1d"))
 	_material.set_shader_parameter("grid_opacity", 0.22)
 	_material.set_shader_parameter("water_level", water_level)
+
+
+func _srgb(hex: String) -> Color:
+	return Color(hex).srgb_to_linear()
 
 
 ## Rebuilds the map. Chunks are created over several frames; the old map stays
@@ -135,8 +140,8 @@ func _build_chunk_mesh(chunk_x: int, chunk_z: int) -> ArrayMesh:
 	for z in cells_z:
 		for x in cells_x:
 			var i := z * stride + x
-			# Clockwise-up winding: cull_back works, shadows are correct.
-			indices.append_array([i, i + stride + 1, i + 1, i, i + stride, i + stride + 1])
+			# Clockwise when seen from above: front faces point up.
+			indices.append_array([i, i + 1, i + stride + 1, i, i + stride + 1, i + stride])
 
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
