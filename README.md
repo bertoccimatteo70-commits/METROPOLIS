@@ -13,9 +13,10 @@ plains, hills, sandy beaches and water; a new seed gives a different map.
 
 - `TerrainGenerator` is pure data: it builds a height grid with a rounded-square
   falloff and four `FastNoiseLite` layers (hills, detail, ridges, domain warp).
-- `Terrain` splits the map into 16 × 16 chunks. Each chunk is one `ArrayMesh`,
-  built over several frames (three chunks per frame), so the game does not freeze.
-  The old map stays hidden until the new one is ready.
+- `Terrain` splits the map into 4 × 4 chunks of 16 × 16 cells (16 chunks on
+  the 64 × 64 map). Each chunk is one `ArrayMesh`, built over several frames
+  (three chunks per frame), so the game does not freeze. The old map stays
+  hidden until the new one is ready.
 - A small R8 height texture is passed to the water shader, which draws shallow
   water and a moving foam line from the real sea depth.
 - Trees and rocks are four `MultiMesh` nodes placed on `get_height_at()`, and
