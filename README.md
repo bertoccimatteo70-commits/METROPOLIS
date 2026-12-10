@@ -2,38 +2,43 @@
 
 **Play in the browser:** <https://bertoccimatteo70-commits.github.io/METROPOLIS/>
 
-Isometric 3D city builder. This repository is the Day 2 build: a Godot 4
-project with a seeded, procedural 64 × 64 island, a fixed isometric camera, a
-main menu and a web build that deploys to GitHub Pages.
+Isometric 3D city builder. This repository is the Day 1 + Day 2 build: a Godot
+4.7.2 project with seeded procedural terrain, selectable maps from 48 × 48 to
+256 × 256 cells, camera-driven chunk streaming, a fixed isometric camera, a main
+menu, a Web build and a GitHub Actions Android debug APK.
 
 ## Procedural map
 
 Every map is generated from a seed. The island has an irregular coastline,
-plains, hills, sandy beaches and water; a new seed gives a different map.
+basins and lakes, plains, hills, sandy beaches and water. A new seed gives a
+different map with natural height transitions.
 
-- `TerrainGenerator` is pure data: it builds a height grid with a rounded-square
-  falloff and four `FastNoiseLite` layers (hills, detail, ridges, domain warp).
-- `Terrain` splits the map into 4 × 4 chunks of 16 × 16 cells (16 chunks on
-  the 64 × 64 map). Each chunk is one `ArrayMesh`, built over several frames
-  (three chunks per frame), so the game does not freeze. The old map stays
-  hidden until the new one is ready.
-- A small R8 height texture is passed to the water shader, which draws shallow
-  water and a moving foam line from the real sea depth.
-- Trees and rocks are four `MultiMesh` nodes placed on `get_height_at()`, and
-  they avoid water and steep slopes.
-- The camera limits and the water plane follow the map size; the terrain API
-  already supports larger maps.
-- The HUD shows the seed and the map size. **New Map** generates a new seed;
-  **Menu** returns to the main menu.
+- `TerrainGenerator` is pure data. It builds a height grid with a rounded-square
+  falloff, seed-driven coast variation and six `FastNoiseLite` layers (hills,
+  detail, ridges, domain warp, coast detail, basins).
+- You choose the map size in the main menu. Every whole size from 48 to 256 is
+  allowed, and the setting is saved between sessions.
+- `CityTerrain` streams terrain chunks around the camera. The camera radius sets
+  the load set, with hysteresis so chunks do not flicker at the edge. Distant
+  chunks unload. The HUD shows the loaded and total chunk counts.
+- Each chunk is one `ArrayMesh` with vertex colours, baked ambient occlusion,
+  UVs, tangents and a procedural normal map. Meshes are built over several
+  frames, so generation does not freeze the game.
+- A height texture drives real shallow water, depth colour and a moving foam
+  edge in the water shader.
+- Trees, rocks, bushes and reeds use `MultiMesh` instances on the terrain
+  surface. They avoid water and steep slopes, and density adapts to map area.
 
-Shaders use flat colors and noise, no downloaded textures. The terrain is
-rendered with the GL Compatibility renderer, which works on web and Android.
+The terrain, water and props use the GL Compatibility renderer, so the same
+project runs on Web and Android. No downloaded textures or paid addons are used.
 
-## Stack
+## Controls
 
-- Godot 4.7.2, GDScript
-- GL Compatibility renderer, so one project runs on desktop, web and Android
-- No third-party addons, no assets downloaded at runtime
+- Pan: mouse drag, one-finger drag, WASD / arrow keys
+- Zoom: mouse wheel, trackpad pinch, two-finger pinch, `+` / `-`
+- Reset the view: `Home`
+- New map: **New Map** in the HUD
+- Menu: `Esc` or the Menu button
 
 ## Run locally
 
@@ -41,16 +46,21 @@ rendered with the GL Compatibility renderer, which works on web and Android.
 godot --path .
 ```
 
-## Android
+## Tests
 
-The repository includes an Android export preset (arm64-v8a, debug signing).
-With a JDK 17 and the Android SDK build-tools installed, run:
+The committed headless suite checks seed reproducibility, five-seed variation,
+land and water presence, height continuity, non-square grids, chunk streaming,
+camera bounds and zoom, menu map-size persistence, a 128 × 128 city and HUD
+readouts.
 
 ```bash
-godot --headless --path . --export-debug "Android" build/android/METROPOLIS.apk
+godot --headless --path . --import
+godot --headless --path . --script tests/verify.gd
 ```
 
-## Build the web version
+The Web and Android workflows run this suite before they export.
+
+## Build the Web version
 
 Install the Godot 4.7.2 editor and the 4.7.2 export templates, then:
 
@@ -60,30 +70,46 @@ godot --headless --path . --export-release "Web" website/game/index.html
 python3 -m http.server 8080 --directory website
 ```
 
-Open <http://localhost:8080>. The web export uses the single-threaded template,
+Open <http://localhost:8080>. The Web export uses the single-threaded template,
 so it does not need COOP/COEP headers and runs on GitHub Pages.
 
-## Controls
+## Android
 
-- Pan: mouse drag, one-finger drag, WASD / arrow keys
-- Zoom: mouse wheel, pinch, trackpad pinch
-- New map: **New Map** in the HUD
-- Menu: `Esc` or the Menu button
+`.github/workflows/android.yml` installs JDK 17, the Android SDK and the Godot
+export templates, runs the headless suite and exports a debug APK. The
+downloadable artifact is named `METROPOLIS-android-debug` and contains:
+
+- `METROPOLIS-debug.apk`
+- `SHA256SUMS.txt`
+
+The APK targets arm64-v8a and uses a generated debug keystore. To build locally:
+
+```bash
+godot --headless --path . --export-debug "Android" build/android/METROPOLIS-debug.apk
+```
+
+A JDK 17, Android SDK build-tools and the debug keystore environment variables
+`GODOT_ANDROID_KEYSTORE_DEBUG_PATH`, `GODOT_ANDROID_KEYSTORE_DEBUG_USER` and
+`GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD` are required.
 
 ## Layout
 
 ```
-scenes/          main_menu, city and HUD scenes
+scenes/          main menu, city and HUD scenes
 scripts/core/    settings storage and scene router (autoloads)
 scripts/ui/      menu, HUD, theme and skyline drawing
-scripts/world/   terrain generator, chunks, water, props, isometric camera rig
+scripts/world/   terrain generator, streaming chunks, water, props, camera rig
 shaders/         menu background, terrain, water
+tests/           headless verification suite
 website/         static site, game build target for CI
-.github/         web build and GitHub Pages deployment
+.github/         Web deployment and Android APK workflows
 ```
 
 ## Deployment
 
-`.github/workflows/web.yml` imports the project, installs Godot and the web
-export templates, exports the build into `website/game/`, and deploys
-`website/` to GitHub Pages on every push to `main`.
+`.github/workflows/web.yml` imports the project, runs the headless suite,
+exports the Web build into `website/game/` and deploys `website/` to GitHub Pages
+on every push to `main`.
+
+`.github/workflows/android.yml` builds the debug APK on every push to `main`,
+and can be started manually with **Run workflow**.
