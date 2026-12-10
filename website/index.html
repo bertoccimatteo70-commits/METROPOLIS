@@ -30,16 +30,16 @@
 <main id="top">
   <section class="hero wrap">
     <div class="hero-copy">
-      <p class="eyebrow"><span class="status-dot"></span>GODOT 4 · FOUNDATION BUILD 0.1.0</p>
+      <p class="eyebrow"><span class="status-dot"></span>GODOT 4 · PROCEDURAL MAP · BUILD 0.2.0</p>
       <h1>Your city starts<br />with one block.</h1>
-      <p class="lede">METROPOLIS is an isometric city builder. Move across a 64 × 64 island, zoom the view, and explore the first playable build right in your browser.</p>
+      <p class="lede">METROPOLIS is an isometric city builder. Explore a procedurally generated 64 × 64 island, zoom the view and generate a new seed right in your browser.</p>
       <div class="cta">
         <a class="btn primary" href="#play" data-launch>Play now</a>
         <a class="btn" href="https://github.com/bertoccimatteo70-commits/METROPOLIS" target="_blank" rel="noopener">View source</a>
       </div>
       <dl class="facts">
-        <div><dt>Grid</dt><dd>64 × 64</dd></div>
-        <div><dt>Camera</dt><dd>Isometric</dd></div>
+        <div><dt>Map</dt><dd>64 × 64</dd></div>
+        <div><dt>Seeds</dt><dd>Procedural</dd></div>
         <div><dt>Platforms</dt><dd>Web · Android</dd></div>
       </dl>
     </div>
@@ -140,13 +140,13 @@
   <section id="play" class="section wrap">
     <div class="section-head">
       <p class="eyebrow">PLAYABLE BUILD</p>
-      <h2>The foundation build</h2>
-      <p>The island, the isometric camera and the main menu are live. Drag to pan, scroll or pinch to zoom.</p>
+      <h2>The procedural island</h2>
+      <p>Every map comes from a seed. Press New Map in the city view to roll a new coastline, hills and beaches. The HUD shows the current seed and map size.</p>
     </div>
     <div class="game-shell">
       <div class="game-bar">
         <span class="dot"></span>
-        <span class="game-title">METROPOLIS — v0.1.0</span>
+        <span class="game-title">METROPOLIS — v0.2.0</span>
         <div class="game-actions">
           <button type="button" id="fullscreenBtn">Full screen</button>
           <a href="game/index.html" target="_blank" rel="noopener">Open in tab ↗</a>
@@ -165,25 +165,25 @@
 
   <section id="about" class="section wrap">
     <div class="section-head">
-      <p class="eyebrow">THE FOUNDATION</p>
+      <p class="eyebrow">THE MAP</p>
       <h2>Built to grow</h2>
-      <p>Day 1 delivers the technical base for the city systems that come next.</p>
+      <p>Day 2 replaces the static island with a seeded, chunked terrain that is ready for larger maps.</p>
     </div>
     <div class="cards">
       <article class="card">
         <p class="card-num">01</p>
-        <h3>Isometric camera</h3>
-        <p>A fixed isometric view with smooth mouse and touch panning, wheel and pinch zoom, and a soft edge on the map.</p>
+        <h3>Seeded maps</h3>
+        <p>Each map grows from a seed: coastlines, plains, hills and sandy beaches change when you roll a new one.</p>
       </article>
       <article class="card">
         <p class="card-num">02</p>
-        <h3>64 × 64 island</h3>
-        <p>A real 3D terrain grid with a shader-drawn layout grid, water and low-poly props. One metre per cell.</p>
+        <h3>Chunked terrain</h3>
+        <p>A 64 × 64 map in 16 × 16 chunks. Each chunk is one mesh built over a few frames, with the camera and water sized to the map.</p>
       </article>
       <article class="card">
         <p class="card-num">03</p>
-        <h3>Web and Android</h3>
-        <p>One Godot project, two export targets. The website build ships automatically through GitHub Actions.</p>
+        <h3>Isometric, everywhere</h3>
+        <p>The same isometric camera pans and zooms with mouse, keyboard and touch. One Godot project ships to web and Android.</p>
       </article>
     </div>
   </section>
@@ -191,7 +191,7 @@
 
 <footer>
   <div class="wrap footer-inner">
-    <span>METROPOLIS · Day 1 foundation · <span id="year">2026</span></span>
+    <span>METROPOLIS · Day 2 · procedural maps · <span id="year">2026</span></span>
     <a href="https://github.com/bertoccimatteo70-commits/METROPOLIS" target="_blank" rel="noopener">github.com/bertoccimatteo70-commits/METROPOLIS</a>
   </div>
 </footer>
