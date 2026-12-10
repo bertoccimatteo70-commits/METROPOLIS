@@ -38,9 +38,10 @@ float fbm2(vec2 p) {
 
 
 float line_mask(vec2 coord) {
-	vec2 deriv = max(fwidth(coord), vec2(0.0001));
-	vec2 dist = abs(fract(coord + 0.5) - 0.5) / deriv;
-	return 1.0 - smoothstep(0.0, 1.4, min(dist.x, dist.y));
+	// Fixed-width lines: no derivatives, so the Compatibility renderer and web
+	// builds never depend on fwidth support.
+	vec2 dist = abs(fract(coord + 0.5) - 0.5);
+	return 1.0 - smoothstep(0.0, 0.07, min(dist.x, dist.y));
 }
 
 
