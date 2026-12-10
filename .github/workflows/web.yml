@@ -1,0 +1,90 @@
+name: Build and deploy web
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: "4.7.2"
+
+jobs:
+  build:
+    name: Export web build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Cache Godot toolchain
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/metropolis-godot
+          key: godot-${{ env.GODOT_VERSION }}-web-v1
+
+      - name: Install Godot and web templates
+        run: |
+          set -euo pipefail
+          BIN_DIR="$HOME/.cache/metropolis-godot"
+          TEMPLATE_DIR="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          mkdir -p "$BIN_DIR" "$TEMPLATE_DIR"
+
+          if [ ! -x "$BIN_DIR/godot" ]; then
+            curl -fsSL -o /tmp/godot.zip \
+              "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+            unzip -q /tmp/godot.zip -d /tmp/godot-bin
+            mv "/tmp/godot-bin/Godot_v${GODOT_VERSION}-stable_linux.x86_64" "$BIN_DIR/godot"
+            chmod +x "$BIN_DIR/godot"
+          fi
+
+          if [ ! -f "$TEMPLATE_DIR/web_nothreads_release.zip" ]; then
+            curl -fsSL -o /tmp/templates.tpz \
+              "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+            unzip -q -j /tmp/templates.tpz 'templates/web*' -d "$TEMPLATE_DIR"
+            rm -f /tmp/templates.tpz
+          fi
+
+          echo "$BIN_DIR" >> "$GITHUB_PATH"
+
+      - name: Import project
+        run: godot --headless --path . --import
+
+      - name: Export web build
+        run: |
+          set -euo pipefail
+          mkdir -p website/game
+          godot --headless --path . --export-release "Web" website/game/index.html
+          test -f website/game/index.html
+          test -f website/game/index.wasm
+          test -f website/game/index.pck
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
+      - name: Upload site
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: website
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4
