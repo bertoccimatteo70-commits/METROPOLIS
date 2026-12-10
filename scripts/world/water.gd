@@ -25,9 +25,10 @@ func configure(width: int, height: int, level: float, heightmap: Texture2D) -> v
 		return
 
 	var plane := mesh as PlaneMesh
+	var span := maxi(width, height)
 	plane.size = Vector2(width + 240.0, height + 240.0)
-	plane.subdivide_width = 96
-	plane.subdivide_depth = 96
+	plane.subdivide_width = clampi(int(span / 5.0), 64, 192)
+	plane.subdivide_depth = plane.subdivide_width
 	position.y = level - 0.04
 
 	_material.set_shader_parameter("height_texture", heightmap)

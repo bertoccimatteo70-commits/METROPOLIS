@@ -2,7 +2,7 @@ class_name IsometricCameraRig
 extends Node3D
 ## Fixed isometric camera rig.
 ## Pan with mouse drag, touch drag, arrow/WASD keys or trackpad.
-## Zoom with the wheel, pinch or trackpad magnify.
+## Zoom with the wheel, pinch, +/- keys or trackpad magnify.
 
 @export var map_width := 64
 @export var map_height := 64
@@ -82,6 +82,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		zoom_by(1.0 / maxf(event.factor, 0.01))
 	elif event is InputEventPanGesture:
 		pan_screen(event.delta * 22.0)
+	elif event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode in [KEY_EQUAL, KEY_KP_ADD]:
+			zoom_in()
+			get_viewport().set_input_as_handled()
+		elif event.keycode in [KEY_MINUS, KEY_KP_SUBTRACT]:
+			zoom_out()
+			get_viewport().set_input_as_handled()
+		elif event.keycode == KEY_HOME:
+			reset_view()
+			get_viewport().set_input_as_handled()
 
 
 ## Move the camera target by a screen-space delta in pixels.
@@ -112,8 +122,8 @@ func zoom_out() -> void:
 func reset_view() -> void:
 	_goal_position = Vector3.ZERO
 	position = Vector3.ZERO
-	_goal_size = start_size
-	_size = start_size
+	_goal_size = _fit_size()
+	_size = _goal_size
 	camera.size = _size
 
 
@@ -124,7 +134,30 @@ func get_target_position() -> Vector3:
 func set_map_size(width: int, height: int) -> void:
 	map_width = maxi(width, 8)
 	map_height = maxi(height, 8)
+	var dimension := float(maxi(map_width, map_height))
+	max_size = maxf(96.0, dimension * 1.6)
+	_goal_size = clampf(_goal_size, min_size, max_size)
+	_size = clampf(_size, min_size, max_size)
+	if camera != null:
+		camera.size = _size
 	_clamp_goal()
+
+
+## Sets a useful starting zoom for the current map without changing angles.
+## Small maps keep the original 54-unit view; large maps start wider.
+func fit_to_map(immediate := true) -> void:
+	var fitted := _fit_size()
+	_goal_size = fitted
+	if immediate:
+		_size = fitted
+		if camera != null:
+			camera.size = _size
+
+
+func _fit_size() -> float:
+	var dimension := float(maxi(map_width, map_height))
+	var fitted := start_size * pow(dimension / 64.0, 0.6)
+	return clampf(fitted, start_size, minf(180.0, max_size))
 
 
 func get_map_size() -> Vector2i:
@@ -185,7 +218,7 @@ func _touch_distance() -> float:
 	var keys := _touches.keys()
 	if keys.size() < 2:
 		return 0.0
-	return (_touches[keys[0]] as Vector2).distance_to(_touches[keys[1]] as Vector2)
+	return (_touches[keys[0]] as Vector2).distance_to(_touches[keys[1]])
 
 
 func _screen_right() -> Vector3:
