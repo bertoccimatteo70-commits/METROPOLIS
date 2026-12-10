@@ -1,0 +1,315 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/main_menu.gd" id="1_menu"]
+[ext_resource type="Shader" path="res://shaders/menu_background.gdshader" id="2_bg"]
+[ext_resource type="Script" path="res://scripts/ui/skyline.gd" id="3_skyline"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_bg"]
+shader = ExtResource("2_bg")
+shader_parameter/top_color = Color(0.0431373, 0.054902, 0.0784314, 1)
+shader_parameter/bottom_color = Color(0.0156863, 0.027451, 0.0392157, 1)
+shader_parameter/accent_color = Color(0.262745, 0.85098, 0.690196, 1)
+shader_parameter/warm_color = Color(0.94902, 0.701961, 0.360784, 1)
+shader_parameter/grid_strength = 0.03
+
+[node name="MainMenu" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_menu")
+
+[node name="Background" type="ColorRect" parent="."]
+material = SubResource("ShaderMaterial_bg")
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(1, 1, 1, 1)
+
+[node name="Skyline" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -340.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+script = ExtResource("3_skyline")
+
+[node name="Margin" type="MarginContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 88
+theme_override_constants/margin_top = 56
+theme_override_constants/margin_right = 88
+theme_override_constants/margin_bottom = 48
+
+[node name="Layout" type="HBoxContainer" parent="Margin"]
+layout_mode = 2
+theme_override_constants/separation = 40
+mouse_filter = 2
+
+[node name="Content" type="VBoxContainer" parent="Margin/Layout"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(560, 0)
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_constants/separation = 14
+mouse_filter = 2
+alignment = 1
+
+[node name="Eyebrow" type="Label" parent="Margin/Layout/Content"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.262745, 0.85098, 0.690196, 1)
+theme_override_font_sizes/font_size = 13
+text = "CITY BUILDER · FOUNDATION BUILD"
+
+[node name="Title" type="Label" parent="Margin/Layout/Content"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.937255, 0.952941, 0.972549, 1)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.35)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 6
+theme_override_font_sizes/font_size = 78
+text = "METROPOLIS"
+
+[node name="RuleRow" type="HBoxContainer" parent="Margin/Layout/Content"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Rule" type="ColorRect" parent="Margin/Layout/Content/RuleRow"]
+custom_minimum_size = Vector2(72, 4)
+layout_mode = 2
+size_flags_horizontal = 0
+color = Color(0.262745, 0.85098, 0.690196, 1)
+
+[node name="Subtitle" type="Label" parent="Margin/Layout/Content"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(460, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.576471, 0.639216, 0.721569, 1)
+theme_override_font_sizes/font_size = 19
+text = "An isometric city builder on a 64 × 64 island. Drag the map, zoom the view, and lay the first block."
+autowrap_mode = 3
+
+[node name="Gap" type="Control" parent="Margin/Layout/Content"]
+custom_minimum_size = Vector2(0, 18)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="ButtonRow" type="HBoxContainer" parent="Margin/Layout/Content"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Buttons" type="VBoxContainer" parent="Margin/Layout/Content/ButtonRow"]
+custom_minimum_size = Vector2(320, 0)
+layout_mode = 2
+size_flags_horizontal = 0
+theme_override_constants/separation = 12
+mouse_filter = 2
+
+[node name="NewCityButton" type="Button" parent="Margin/Layout/Content/ButtonRow/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 56)
+layout_mode = 2
+theme_type_variation = &"PrimaryButton"
+text = "New City"
+
+[node name="SettingsButton" type="Button" parent="Margin/Layout/Content/ButtonRow/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 52)
+layout_mode = 2
+text = "Settings"
+
+[node name="ExitButton" type="Button" parent="Margin/Layout/Content/ButtonRow/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+theme_type_variation = &"GhostButton"
+text = "Exit"
+
+[node name="Meta" type="Label" parent="Margin/Layout/Content"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.352941, 0.407843, 0.47451, 1)
+theme_override_font_sizes/font_size = 12
+text = "64 × 64 GRID · ISOMETRIC CAMERA · WEB + ANDROID"
+
+[node name="VersionLabel" type="Label" parent="Margin/Layout/Content"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.298039, 0.34902, 0.407843, 1)
+theme_override_font_sizes/font_size = 12
+text = "v0.1.0 · DAY 1 FOUNDATION"
+
+[node name="Spacer" type="Control" parent="Margin/Layout"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="Stats" type="VBoxContainer" parent="Margin/Layout"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 8
+theme_override_constants/separation = 6
+mouse_filter = 2
+alignment = 2
+
+[node name="Grid" type="Label" parent="Margin/Layout/Stats"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.352941, 0.407843, 0.47451, 1)
+theme_override_font_sizes/font_size = 12
+text = "GRID   64 × 64"
+horizontal_alignment = 2
+
+[node name="View" type="Label" parent="Margin/Layout/Stats"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.352941, 0.407843, 0.47451, 1)
+theme_override_font_sizes/font_size = 12
+text = "VIEW   ISOMETRIC"
+horizontal_alignment = 2
+
+[node name="Engine" type="Label" parent="Margin/Layout/Stats"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.352941, 0.407843, 0.47451, 1)
+theme_override_font_sizes/font_size = 12
+text = "ENGINE   GODOT 4"
+horizontal_alignment = 2
+
+[node name="Build" type="Label" parent="Margin/Layout/Stats"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.262745, 0.85098, 0.690196, 0.8)
+theme_override_font_sizes/font_size = 12
+text = "BUILD   0.1.0 · DAY 1"
+horizontal_alignment = 2
+
+[node name="SettingsOverlay" type="Control" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Dim" type="ColorRect" parent="SettingsOverlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.0156863, 0.0235294, 0.0313726, 0.78)
+
+[node name="Center" type="CenterContainer" parent="SettingsOverlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="SettingsPanel" type="PanelContainer" parent="SettingsOverlay/Center"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(460, 0)
+layout_mode = 2
+
+[node name="Pad" type="MarginContainer" parent="SettingsOverlay/Center/SettingsPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 30
+theme_override_constants/margin_top = 26
+theme_override_constants/margin_right = 30
+theme_override_constants/margin_bottom = 26
+
+[node name="Stack" type="VBoxContainer" parent="SettingsOverlay/Center/SettingsPanel/Pad"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="Heading" type="Label" parent="SettingsOverlay/Center/SettingsPanel/Pad/Stack"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 28
+text = "SETTINGS"
+
+[node name="Hint" type="Label" parent="SettingsOverlay/Center/SettingsPanel/Pad/Stack"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.576471, 0.639216, 0.721569, 1)
+theme_override_font_sizes/font_size = 14
+text = "Changes are saved automatically."
+autowrap_mode = 3
+
+[node name="Divider" type="ColorRect" parent="SettingsOverlay/Center/SettingsPanel/Pad/Stack"]
+custom_minimum_size = Vector2(0, 1)
+layout_mode = 2
+color = Color(1, 1, 1, 0.08)
+
+[node name="VolumeRow" type="HBoxContainer" parent="SettingsOverlay/Center/SettingsPanel/Pad/Stack"]
+layout_mode = 2
+
+[node name="VolumeLabel" type="Label" parent="SettingsOverlay/Center/SettingsPanel/Pad/Stack/VolumeRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.576471, 0.639216, 0.721569, 1)
+theme_override_font_sizes/font_size = 12
+text = "MASTER VOLUME"
+
+[node name="Spacer" type="Control" parent="SettingsOverlay/Center/SettingsPanel/Pad/Stack/VolumeRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="VolumeValue" type="Label" parent="SettingsOverlay/Center/SettingsPanel/Pad/Stack/VolumeRow"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.262745, 0.85098, 0.690196, 1)
+theme_override_font_sizes/font_size = 12
+text = "80%"
+horizontal_alignment = 2
+
+[node name="VolumeSlider" type="HSlider" parent="SettingsOverlay/Center/SettingsPanel/Pad/Stack"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 26)
+layout_mode = 2
+max_value = 100.0
+step = 1.0
+value = 80.0
+
+[node name="FullscreenToggle" type="CheckButton" parent="SettingsOverlay/Center/SettingsPanel/Pad/Stack"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Fullscreen"
+
+[node name="FullscreenNote" type="Label" parent="SettingsOverlay/Center/SettingsPanel/Pad/Stack"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(0.576471, 0.639216, 0.721569, 1)
+theme_override_font_sizes/font_size = 13
+text = "Use the full screen button on the website while you play."
+autowrap_mode = 3
+
+[node name="Gap" type="Control" parent="SettingsOverlay/Center/SettingsPanel/Pad/Stack"]
+custom_minimum_size = Vector2(0, 6)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="BackButton" type="Button" parent="SettingsOverlay/Center/SettingsPanel/Pad/Stack"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 50)
+layout_mode = 2
+theme_type_variation = &"PrimaryButton"
+text = "Back"
