@@ -2,9 +2,31 @@
 
 **Play in the browser:** <https://bertoccimatteo70-commits.github.io/METROPOLIS/>
 
-Isometric 3D city builder. This repository is the Day 1 foundation: a Godot 4
-project with a 64 × 64 island, a fixed isometric camera, a main menu and a web
-build that deploys to GitHub Pages.
+Isometric 3D city builder. This repository is the Day 2 build: a Godot 4
+project with a seeded, procedural 64 × 64 island, a fixed isometric camera, a
+main menu and a web build that deploys to GitHub Pages.
+
+## Procedural map
+
+Every map is generated from a seed. The island has an irregular coastline,
+plains, hills, sandy beaches and water; a new seed gives a different map.
+
+- `TerrainGenerator` is pure data: it builds a height grid with a rounded-square
+  falloff and four `FastNoiseLite` layers (hills, detail, ridges, domain warp).
+- `Terrain` splits the map into 16 × 16 chunks. Each chunk is one `ArrayMesh`,
+  built over several frames (three chunks per frame), so the game does not freeze.
+  The old map stays hidden until the new one is ready.
+- A small R8 height texture is passed to the water shader, which draws shallow
+  water and a moving foam line from the real sea depth.
+- Trees and rocks are four `MultiMesh` nodes placed on `get_height_at()`, and
+  they avoid water and steep slopes.
+- The camera limits and the water plane follow the map size; the terrain API
+  already supports larger maps.
+- The HUD shows the seed and the map size. **New Map** generates a new seed;
+  **Menu** returns to the main menu.
+
+Shaders use flat colors and noise, no downloaded textures. The terrain is
+rendered with the GL Compatibility renderer, which works on web and Android.
 
 ## Stack
 
@@ -44,6 +66,7 @@ so it does not need COOP/COEP headers and runs on GitHub Pages.
 
 - Pan: mouse drag, one-finger drag, WASD / arrow keys
 - Zoom: mouse wheel, pinch, trackpad pinch
+- New map: **New Map** in the HUD
 - Menu: `Esc` or the Menu button
 
 ## Layout
@@ -52,8 +75,8 @@ so it does not need COOP/COEP headers and runs on GitHub Pages.
 scenes/          main_menu, city and HUD scenes
 scripts/core/    settings storage and scene router (autoloads)
 scripts/ui/      menu, HUD, theme and skyline drawing
-scripts/world/   terrain, props, isometric camera rig
-shaders/         menu background, terrain grid, water
+scripts/world/   terrain generator, chunks, water, props, isometric camera rig
+shaders/         menu background, terrain, water
 website/         static site, game build target for CI
 .github/         web build and GitHub Pages deployment
 ```
