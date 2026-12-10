@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>METROPOLIS — Isometric city builder</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml" />
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<header class="topbar">
+  <div class="wrap topbar-inner">
+    <a class="brand" href="#top" aria-label="METROPOLIS home">
+      <svg viewBox="0 0 48 48" aria-hidden="true">
+        <path d="M24 5 43 15.5 24 26 5 15.5Z" fill="#45d6ad" opacity=".9"/>
+        <path d="M5 15.5 24 26v17L5 32.5Z" fill="#1f6f63"/>
+        <path d="M43 15.5 24 26v17l19-10.5Z" fill="#15564d"/>
+        <path d="M18 19l6 3.3V29l-6-3.4Z" fill="#f0b45f"/>
+      </svg>
+      <span>METROPOLIS</span>
+    </a>
+    <nav class="nav">
+      <a href="#play">Play</a>
+      <a href="#about">About</a>
+      <a class="nav-github" href="https://github.com/bertoccimatteo70-commits/METROPOLIS" target="_blank" rel="noopener">GitHub ↗</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero wrap">
+    <div class="hero-copy">
+      <p class="eyebrow"><span class="status-dot"></span>GODOT 4 · FOUNDATION BUILD 0.1.0</p>
+      <h1>Your city starts<br />with one block.</h1>
+      <p class="lede">METROPOLIS is an isometric city builder. Move across a 64 × 64 island, zoom the view, and explore the first playable build right in your browser.</p>
+      <div class="cta">
+        <a class="btn primary" href="#play" data-launch>Play now</a>
+        <a class="btn" href="https://github.com/bertoccimatteo70-commits/METROPOLIS" target="_blank" rel="noopener">View source</a>
+      </div>
+      <dl class="facts">
+        <div><dt>Grid</dt><dd>64 × 64</dd></div>
+        <div><dt>Camera</dt><dd>Isometric</dd></div>
+        <div><dt>Platforms</dt><dd>Web · Android</dd></div>
+      </dl>
+    </div>
+    <div class="hero-art">
+      <svg class="hero-illustration" viewBox="0 0 800 600" role="img" aria-label="Isometric island with a small city block">
+        <defs>
+          <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#123039"/>
+            <stop offset="1" stop-color="#071318"/>
+          </linearGradient>
+          <linearGradient id="sky" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#0d1b22"/>
+            <stop offset="1" stop-color="#060e12"/>
+          </linearGradient>
+          <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+            <stop offset="0" stop-color="#45d6ad" stop-opacity="0.22"/>
+            <stop offset="1" stop-color="#45d6ad" stop-opacity="0"/>
+          </radialGradient>
+          <pattern id="isogrid" width="38" height="38" patternUnits="userSpaceOnUse" patternTransform="rotate(45) scale(1 0.5)">
+            <path d="M38 0H0V38" fill="none" stroke="#0d241d" stroke-width="1.5" opacity="0.55"/>
+          </pattern>
+          <clipPath id="islandtop">
+            <path d="M400 90 700 240 400 390 100 240Z"/>
+          </clipPath>
+        </defs>
+        <rect width="800" height="600" rx="22" fill="url(#sky)"/>
+        <ellipse cx="400" cy="300" rx="340" ry="230" fill="url(#glow)"/>
+        <rect x="26" y="56" width="748" height="488" rx="18" fill="url(#sea)"/>
+        <g stroke="#2a7d83" stroke-width="1.2" opacity="0.18" fill="none">
+          <path d="M70 470C190 450 290 486 400 468S610 440 730 462"/>
+          <path d="M60 500C200 480 300 516 420 498S630 470 744 492"/>
+          <path d="M96 150C220 128 330 164 440 146S650 118 712 140"/>
+        </g>
+        <path d="M400 96 706 248 400 400 94 248Z" fill="#041015" opacity="0.6" transform="translate(0 18)"/>
+        <path d="M100 240 400 390v54L100 294Z" fill="#4d5b48"/>
+        <path d="M700 240 400 390v54l300-150Z" fill="#3b483a"/>
+        <path d="M400 84 708 238 400 392 92 238Z" fill="#b39a68" opacity="0.92"/>
+        <path d="M400 90 700 240 400 390 100 240Z" fill="#2f5b37"/>
+        <g clip-path="url(#islandtop)">
+          <rect x="70" y="60" width="660" height="360" fill="url(#isogrid)"/>
+        </g>
+        <g opacity="0.55" fill="#0a1712">
+          <ellipse cx="178" cy="282" rx="20" ry="8"/>
+          <ellipse cx="620" cy="300" rx="24" ry="9"/>
+          <ellipse cx="300" cy="160" rx="18" ry="7"/>
+          <ellipse cx="540" cy="330" rx="18" ry="7"/>
+        </g>
+        <g>
+          <rect x="174" y="248" width="5" height="20" fill="#3c2f24"/>
+          <circle cx="176" cy="242" r="17" fill="#356b44"/>
+          <circle cx="170" cy="236" r="8" fill="#4f945e" opacity="0.85"/>
+        </g>
+        <g>
+          <rect x="612" y="266" width="6" height="24" fill="#3c2f24"/>
+          <path d="M615 224 636 274 594 274Z" fill="#2f6050"/>
+          <path d="M615 244 630 278 600 278Z" fill="#3b7458" opacity="0.9"/>
+        </g>
+        <g>
+          <rect x="288" y="140" width="4" height="16" fill="#3c2f24"/>
+          <path d="M290 112 305 150 275 150Z" fill="#2f6050"/>
+        </g>
+        <g>
+          <rect x="528" y="316" width="4" height="16" fill="#3c2f24"/>
+          <circle cx="530" cy="312" r="13" fill="#468557"/>
+        </g>
+        <g>
+          <path d="M330 236 380 261v58l-50-25Z" fill="#17414a"/>
+          <path d="M380 261 430 236v58l-50 25Z" fill="#1c4b54"/>
+          <path d="M380 211 430 236 380 261 330 236Z" fill="#2a606b"/>
+          <g fill="#f0b45f" opacity="0.9">
+            <rect x="344" y="252" width="6" height="8"/>
+            <rect x="358" y="259" width="6" height="8"/>
+            <rect x="393" y="258" width="6" height="8"/>
+            <rect x="407" y="251" width="6" height="8"/>
+          </g>
+        </g>
+        <g>
+          <path d="M430 282 470 302v36l-40-20Z" fill="#143840"/>
+          <path d="M470 302 510 282v36l-40 20Z" fill="#19444c"/>
+          <path d="M470 262 510 282 470 302 430 282Z" fill="#24545e"/>
+          <rect x="444" y="296" width="5" height="7" fill="#f0b45f" opacity="0.8"/>
+        </g>
+        <g>
+          <path d="M300 292 330 307v26l-30-15Z" fill="#1b464e"/>
+          <path d="M330 307 360 292v26l-30 15Z" fill="#21505a"/>
+          <path d="M330 277 360 292 330 307 300 292Z" fill="#2c5e68"/>
+          <rect x="312" y="302" width="4" height="6" fill="#f0b45f" opacity="0.75"/>
+        </g>
+        <rect x="62" y="472" width="174" height="38" rx="9" fill="#0b141c" opacity="0.9"/>
+        <text x="80" y="496" fill="#8fa0b5" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" letter-spacing="2">ISLAND 64 × 64</text>
+        <rect x="660" y="78" width="76" height="32" rx="8" fill="#111927" stroke="#ffffff" stroke-opacity="0.14"/>
+        <text x="684" y="99" fill="#e9eff8" font-family="Inter, system-ui, sans-serif" font-size="11" letter-spacing="0.5">Menu</text>
+      </svg>
+      <span class="hero-tag">LIVE BUILD</span>
+    </div>
+  </section>
+
+  <section id="play" class="section wrap">
+    <div class="section-head">
+      <p class="eyebrow">PLAYABLE BUILD</p>
+      <h2>The foundation build</h2>
+      <p>The island, the isometric camera and the main menu are live. Drag to pan, scroll or pinch to zoom.</p>
+    </div>
+    <div class="game-shell">
+      <div class="game-bar">
+        <span class="dot"></span>
+        <span class="game-title">METROPOLIS — v0.1.0</span>
+        <div class="game-actions">
+          <button type="button" id="fullscreenBtn">Full screen</button>
+          <a href="game/index.html" target="_blank" rel="noopener">Open in tab ↗</a>
+        </div>
+      </div>
+      <div class="game-frame" id="gameFrame">
+        <iframe id="game" src="game/index.html" title="METROPOLIS playable build" allow="fullscreen; autoplay" allowfullscreen></iframe>
+        <div class="loading" id="gameLoading">
+          <span class="spinner" aria-hidden="true"></span>
+          <span>Loading METROPOLIS…</span>
+        </div>
+      </div>
+    </div>
+    <p class="controls-note">Desktop: drag to pan, scroll to zoom. Touch: one finger to pan, two fingers to pinch.</p>
+  </section>
+
+  <section id="about" class="section wrap">
+    <div class="section-head">
+      <p class="eyebrow">THE FOUNDATION</p>
+      <h2>Built to grow</h2>
+      <p>Day 1 delivers the technical base for the city systems that come next.</p>
+    </div>
+    <div class="cards">
+      <article class="card">
+        <p class="card-num">01</p>
+        <h3>Isometric camera</h3>
+        <p>A fixed isometric view with smooth mouse and touch panning, wheel and pinch zoom, and a soft edge on the map.</p>
+      </article>
+      <article class="card">
+        <p class="card-num">02</p>
+        <h3>64 × 64 island</h3>
+        <p>A real 3D terrain grid with a shader-drawn layout grid, water and low-poly props. One metre per cell.</p>
+      </article>
+      <article class="card">
+        <p class="card-num">03</p>
+        <h3>Web and Android</h3>
+        <p>One Godot project, two export targets. The website build ships automatically through GitHub Actions.</p>
+      </article>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap footer-inner">
+    <span>METROPOLIS · Day 1 foundation · <span id="year">2026</span></span>
+    <a href="https://github.com/bertoccimatteo70-commits/METROPOLIS" target="_blank" rel="noopener">github.com/bertoccimatteo70-commits/METROPOLIS</a>
+  </div>
+</footer>
+
+<script src="main.js" defer></script>
+</body>
+</html>
