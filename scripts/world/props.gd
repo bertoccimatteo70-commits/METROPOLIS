@@ -1,161 +1,143 @@
 extends Node3D
-## Scatters low-poly trees and rocks across the island with a fixed seed.
+## Scattered low-poly trees and rocks. Decoration only; it keeps the first
+## island readable and gives the isometric camera real depth cues.
 
-const TREE_COUNT := 150
-const ROCK_COUNT := 46
+@export var grid_size := 64
+@export var tree_count := 110
+@export var rock_count := 46
+@export var clear_radius := 8.0
+@export var random_seed := 20261210
 
-@export var island_size := 60.0
-@export var seed_value := 2024
+var _rng := RandomNumberGenerator.new()
 
 
 func _ready() -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = seed_value
+	_rng.seed = random_seed
+	var occupied: Array[Vector2] = []
 
-	var trees := MultiMesh.new()
-	trees.transform_format = MultiMesh.TRANSFORM_3D
-	trees.use_colors = true
-	trees.mesh = _make_tree_mesh()
-	trees.instance_count = TREE_COUNT
+	var trunks: Array[Transform3D] = []
+	var broad_crowns: Array[Transform3D] = []
+	var broad_colors: Array[Color] = []
+	var pine_crowns: Array[Transform3D] = []
+	var pine_colors: Array[Color] = []
 
-	var placed := 0
-	while placed < TREE_COUNT:
-		var point := _random_point(rng, 26.0)
-		if absf(point.x) > 26.0 or absf(point.z) > 26.0:
+	var broad_palette := [Color("4f945e"), Color("5aa36a"), Color("468557"), Color("64ad70")]
+	var pine_palette := [Color("3b7458"), Color("447f60"), Color("336a4f")]
+
+	for i in tree_count:
+		var spot := _find_spot(occupied)
+		if spot == Vector2.INF:
+			break
+		occupied.append(spot)
+		var s := _rng.randf_range(0.75, 1.35)
+		var yaw := _rng.randf() * TAU
+		trunks.append(Transform3D(
+			Basis(Vector3.UP, yaw).scaled(Vector3(s, s, s)),
+			Vector3(spot.x, 0.4 * s, spot.y)
+		))
+		if _rng.randf() < 0.55:
+			var crown_scale := Vector3(s, s * _rng.randf_range(0.85, 1.15), s)
+			broad_crowns.append(Transform3D(
+				Basis(Vector3.UP, yaw * 0.5).scaled(crown_scale),
+				Vector3(spot.x, 1.05 * s, spot.y)
+			))
+			broad_colors.append((broad_palette[_rng.randi() % broad_palette.size()] as Color).srgb_to_linear())
+		else:
+			pine_crowns.append(Transform3D(
+				Basis(Vector3.UP, yaw).scaled(Vector3(s, s, s)),
+				Vector3(spot.x, 1.35 * s, spot.y)
+			))
+			pine_colors.append((pine_palette[_rng.randi() % pine_palette.size()] as Color).srgb_to_linear())
+
+	var rocks: Array[Transform3D] = []
+	var rock_colors: Array[Color] = []
+	var rock_palette := [Color("8c9187"), Color("7d8279"), Color("9aa096")]
+	for i in rock_count:
+		var spot := _find_spot(occupied)
+		if spot == Vector2.INF:
+			break
+		occupied.append(spot)
+		var rs := _rng.randf_range(0.5, 1.25)
+		var rock_basis := Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(rs * 1.3, rs * 0.7, rs * 1.1))
+		rocks.append(Transform3D(rock_basis, Vector3(spot.x, rs * 0.1, spot.y)))
+		rock_colors.append((rock_palette[_rng.randi() % rock_palette.size()] as Color).srgb_to_linear())
+
+	_add_multimesh("Trunks", _trunk_mesh(), trunks, [])
+	_add_multimesh("BroadCrowns", _sphere_mesh(0.62, 1.0), broad_crowns, broad_colors)
+	_add_multimesh("PineCrowns", _cone_mesh(0.55, 1.5), pine_crowns, pine_colors)
+	_add_multimesh("Rocks", _sphere_mesh(0.42, 0.7), rocks, rock_colors)
+
+
+func _find_spot(occupied: Array[Vector2]) -> Vector2:
+	var limit := grid_size * 0.5 - 2.5
+	for attempt in 60:
+		var spot := Vector2(_rng.randf_range(-limit, limit), _rng.randf_range(-limit, limit))
+		if spot.length() < clear_radius:
 			continue
-		var height := rng.randf_range(0.85, 1.35)
-		var basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3.ONE * height)
-		trees.set_instance_transform(placed, Transform3D(basis, point))
-		trees.set_instance_color(placed, _leaf_color(rng))
-		placed += 1
-
-	var props := MultiMeshInstance3D.new()
-	props.name = "Trees"
-	props.multimesh = trees
-	props.material_override = SpatialMaterial.new()
-	add_child(props)
-
-	var rocks := MultiMesh.new()
-	rocks.transform_format = MultiMesh.TRANSFORM_3D
-	rocks.use_colors = true
-	rocks.mesh = _make_rock_mesh()
-	rocks.instance_count = ROCK_COUNT
-	placed = 0
-	while placed < ROCK_COUNT:
-		var point := _random_point(rng, 26.0)
-		if absf(point.x) > 26.0 or absf(point.z) > 26.0:
-			continue
-		var scale := rng.randf_range(0.5, 1.15)
-		var basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(scale, scale * 0.7, scale))
-		var offset := Vector3(0.0, scale * 0.18, 0.0)
-		rocks.set_instance_transform(placed, Transform3D(basis, point + offset))
-		rocks.set_instance_color(placed, _rock_color(rng))
-		placed += 1
-
-	var rocks_node := MultiMeshInstance3D.new()
-	rocks_node.name = "Rocks"
-	rocks_node.multimesh = rocks
-	rocks_node.material_override = SpatialMaterial.new()
-	add_child(rocks_node)
+		var free := true
+		for other in occupied:
+			if spot.distance_to(other) < 1.6:
+				free = false
+				break
+		if free:
+			return spot
+	return Vector2.INF
 
 
-func _random_point(rng: RandomNumberGenerator, radius: float) -> Vector3:
-	var point := Vector3(rng.randf_range(-radius, radius), 0.0, rng.randf_range(-radius, radius))
-	point = point * 1.28
-	point.x = clampf(point.x, -island_size * 0.5 + 3.0, island_size * 0.5 - 3.0)
-	point.z = clampf(point.z, -island_size * 0.5 + 3.0, island_size * 0.5 - 3.0)
-	point.y = 0.0
-	return point
+func _add_multimesh(node_name: String, mesh: Mesh, transforms: Array[Transform3D], colors: Array[Color]) -> void:
+	if transforms.is_empty():
+		return
+	var multimesh := MultiMesh.new()
+	multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	multimesh.use_colors = not colors.is_empty()
+	multimesh.mesh = mesh
+	multimesh.instance_count = transforms.size()
+	for i in transforms.size():
+		multimesh.set_instance_transform(i, transforms[i])
+		if not colors.is_empty():
+			multimesh.set_instance_color(i, colors[i])
+
+	var instance := MultiMeshInstance3D.new()
+	instance.name = node_name
+	instance.multimesh = multimesh
+	add_child(instance)
 
 
-func _leaf_color(rng: RandomNumberGenerator) -> Color:
-	var palettes := [
-		Color(0.235, 0.549, 0.369),
-		Color(0.169, 0.451, 0.318),
-		Color(0.286, 0.588, 0.357),
-	]
-	return palettes[rng.randi_range(0, palettes.size() - 1)].srgb_to_linear()
+func _standard(color: Color, use_vertex_color := false) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.roughness = 0.92
+	material.vertex_color_use_as_albedo = use_vertex_color
+	return material
 
 
-func _rock_color(rng: RandomNumberGenerator) -> Color:
-	var value := rng.randf_range(0.42, 0.6)
-	return Color(value * 1.04, value * 1.02, value * 0.94).srgb_to_linear()
+func _trunk_mesh() -> CylinderMesh:
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = 0.06
+	mesh.bottom_radius = 0.1
+	mesh.height = 0.8
+	mesh.radial_segments = 6
+	mesh.rings = 1
+	mesh.material = _standard(Color("5b4632"))
+	return mesh
 
 
-func _make_tree_mesh() -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-
-	# Trunk.
-	st.set_color(Color(0.33, 0.235, 0.149).srgb_to_linear())
-	st.set_normal(Vector3.UP)
-	_cylinder(st, 0.16, 1.25, 4)
-
-	# Two cone tiers of leaves.
-	st.set_color(Color.WHITE)
-	_cone(st, 1.05, 2.5, 3.1, 7)
-	_cone(st, 0.7, 2.1, 2.2, 7)
-
-	return st.commit()
+func _sphere_mesh(radius: float, height: float) -> SphereMesh:
+	var mesh := SphereMesh.new()
+	mesh.radius = radius
+	mesh.height = height
+	mesh.radial_segments = 7
+	mesh.rings = 4
+	mesh.material = _standard(Color.WHITE, true)
+	return mesh
 
 
-func _make_rock_mesh() -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 99
-	var p0 := Vector3(0.0, 0.0, 0.0)
-	var rings := 4
-	var segments := 6
-	var ring_points := []
-	for ring in rings:
-		var radius := 0.7 * (1.0 - ring / float(rings))
-		var y := 0.22 * ring
-		var points := PackedVector3Array()
-		for s in segments:
-			var angle := TAU * s / segments
-			var jitter := rng.randf_range(0.82, 1.12)
-			points.append(Vector3(cos(angle) * radius * jitter, y, sin(angle) * radius * jitter))
-		ring_points.append(points)
-	for ring in rings - 1:
-		var lower: PackedVector3Array = ring_points[ring]
-		var upper: PackedVector3Array = ring_points[ring + 1]
-		for s in segments:
-			var n := (s + 1) % segments
-			st.set_color(Color.WHITE)
-			_triangle(st, lower[s], lower[n], upper[n])
-			_triangle(st, lower[s], upper[n], upper[s])
-	st.set_color(Color.WHITE)
-	for s in segments:
-		var n := (s + 1) % segments
-		_triangle(st, p0, ring_points[0][s], ring_points[0][n])
-	return st.commit()
-
-
-func _cylinder(st: SurfaceTool, radius: float, height: float, segments: int) -> void:
-	for s in segments:
-		var a0 := TAU * s / segments
-		var a1 := TAU * (s + 1) / segments
-		var bottom0 := Vector3(cos(a0) * radius, 0.0, sin(a0) * radius)
-		var bottom1 := Vector3(cos(a1) * radius, 0.0, sin(a1) * radius)
-		var top0 := Vector3(bottom0.x * 0.7, height, bottom0.z * 0.7)
-		var top1 := Vector3(bottom1.x * 0.7, height, bottom1.z * 0.7)
-		_triangle(st, bottom0, bottom1, top1)
-		_triangle(st, bottom0, top1, top0)
-
-
-func _cone(st: SurfaceTool, radius: float, height: float, base_y: float, segments: int) -> void:
-	var apex := Vector3(0.0, height, 0.0)
-	for s in segments:
-		var a0 := TAU * s / segments
-		var a1 := TAU * (s + 1) / segments
-		var p0 := Vector3(cos(a0) * radius, base_y, sin(a0) * radius)
-		var p1 := Vector3(cos(a1) * radius, base_y, sin(a1) * radius)
-		_triangle(st, p0, p1, apex)
-
-
-func _triangle(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3) -> void:
-	st.set_normal((b - a).cross(c - a).normalized())
-	st.add_vertex(a)
-	st.add_vertex(b)
-	st.add_vertex(c)
+func _cone_mesh(radius: float, height: float) -> CylinderMesh:
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = 0.0
+	mesh.bottom_radius = radius
+	mesh.height = height
+	mesh.radial_segments = 7
+	mesh.rings = 1
+	mesh.material = _standard(Color.WHITE, true)
+	return mesh

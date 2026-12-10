@@ -1,122 +1,189 @@
 extends Node3D
 ## Fixed isometric camera rig.
-## Drag with the mouse or a finger to pan, wheel or pinch to zoom.
-## Motion is smoothed toward a target, so the view never snaps.
-
-const START_SIZE := 54.0
-const MIN_SIZE := 12.0
-const MAX_SIZE := 96.0
-const SMOOTH_SPEED := 9.0
-const ZOOM_STEP := 1.12
+## Pan with mouse drag, touch drag, arrow/WASD keys or trackpad.
+## Zoom with the wheel, pinch or trackpad magnify.
 
 @export var grid_size := 64
-@export var pan_bounds := 34.0
-@export var keyboard_pan_speed := 24.0
+@export var start_size := 54.0
+@export var min_size := 12.0
+@export var max_size := 96.0
+@export var yaw_degrees := 45.0
+@export var pitch_degrees := 35.264
+@export var smoothing := 12.0
+@export var key_pan_speed := 26.0
+@export var zoom_step := 1.12
+@export var bounds_margin := 2.0
 
-@onready var _camera: Camera3D = $Camera3D
+@onready var camera: Camera3D = $Camera3D
 
-var _target := Vector3.ZERO
-var _target_size := START_SIZE
-var _current_size := START_SIZE
+var _goal_position := Vector3.ZERO
+var _goal_size := 54.0
+var _size := 54.0
 var _dragging := false
-var _drag_distance := 0.0
-var _active_touch := -1
+var _touches: Dictionary = {}
 var _pinch_distance := 0.0
+var _pinching := false
 
 
 func _ready() -> void:
-	_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	_camera.size = START_SIZE
-	_camera.look_at_from_position(_camera.position, Vector3.ZERO, Vector3.UP)
+	rotation_degrees = Vector3(-pitch_degrees, yaw_degrees, 0.0)
+	_goal_size = start_size
+	_size = start_size
+	_goal_position = position
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.keep_aspect = Camera3D.KEEP_HEIGHT
+	camera.size = _size
+	camera.near = 0.1
+	camera.far = 800.0
 
 
 func _process(delta: float) -> void:
-	_keyboard_pan(delta)
-	var weight := 1.0 - exp(-SMOOTH_SPEED * delta)
-	_camera.size = lerpf(_camera.size, _target_size, weight)
-	var desired := _target + Vector3(0.0, _camera.size, _camera.size)
-	_camera.global_position = _camera.global_position.lerp(desired, weight)
-	_camera.look_at(_target, Vector3.UP)
+	var axis := Vector2.ZERO
+	if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT):
+		axis.x -= 1.0
+	if Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT):
+		axis.x += 1.0
+	if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP):
+		axis.y += 1.0
+	if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN):
+		axis.y -= 1.0
+	if axis != Vector2.ZERO:
+		var speed := key_pan_speed * (_size / start_size)
+		_goal_position += (_screen_right() * axis.x + _screen_forward() * axis.y) * speed * delta
+		_clamp_goal()
+
+	var blend := 1.0 - exp(-smoothing * delta)
+	position = position.lerp(_goal_position, blend)
+	_size = lerpf(_size, _goal_size, blend)
+	camera.size = _size
 
 
-func _keyboard_pan(delta: float) -> void:
-	var move := Vector2.ZERO
-	if Input.is_action_pressed("ui_left"):
-		move.x -= 1.0
-	if Input.is_action_pressed("ui_right"):
-		move.x += 1.0
-	if Input.is_action_pressed("ui_up"):
-		move.y -= 1.0
-	if Input.is_action_pressed("ui_down"):
-		move.y += 1.0
-	if move == Vector2.ZERO:
-		return
-	move = move.normalized() * keyboard_pan_speed * (_camera.size / START_SIZE) * delta
-	_pan_by(Vector2(move.x, move.y), 1.0)
-
-
-func get_target_position() -> Vector3:
-	return _target
-
-
-func get_zoom_percent() -> float:
-	return clampf(START_SIZE / _camera.size * 100.0, 10.0, 400.0)
+func _input(event: InputEvent) -> void:
+	# Touch input is handled before the GUI so a drag is never swallowed by a
+	# panel. A tap still reaches the buttons normally.
+	if event is InputEventScreenTouch:
+		_handle_touch(event)
+	elif event is InputEventScreenDrag:
+		_handle_drag(event)
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
-		var button := event as InputEventMouseButton
-		match button.button_index:
-			MOUSE_BUTTON_WHEEL_UP:
-				if button.pressed:
-					_zoom_by(1.0 / ZOOM_STEP)
-			MOUSE_BUTTON_WHEEL_DOWN:
-				if button.pressed:
-					_zoom_by(ZOOM_STEP)
-			MOUSE_BUTTON_LEFT, MOUSE_BUTTON_MIDDLE:
-				_dragging = button.pressed
-				if button.pressed:
-					_drag_distance = 0.0
+		_handle_mouse_button(event)
+	elif event is InputEventMouseMotion and _dragging:
+		pan_screen(event.relative)
+	elif event is InputEventMagnifyGesture:
+		zoom_by(1.0 / maxf(event.factor, 0.01))
+	elif event is InputEventPanGesture:
+		pan_screen(event.delta * 22.0)
 
-	elif event is InputEventMouseMotion:
+
+## Move the camera target by a screen-space delta in pixels.
+func pan_screen(screen_delta: Vector2) -> void:
+	var viewport_height := float(get_viewport().get_visible_rect().size.y)
+	if viewport_height <= 1.0:
+		return
+	var units_per_pixel := _size / viewport_height
+	_goal_position += (-_screen_right() * screen_delta.x + _screen_forward() * screen_delta.y) * units_per_pixel
+	_clamp_goal()
+
+
+## Multiply the orthographic size. Values below 1.0 zoom in.
+func zoom_by(scale_factor: float) -> void:
+	if scale_factor <= 0.0:
+		return
+	_goal_size = clampf(_goal_size * scale_factor, min_size, max_size)
+
+
+func zoom_in() -> void:
+	zoom_by(1.0 / zoom_step)
+
+
+func zoom_out() -> void:
+	zoom_by(zoom_step)
+
+
+func reset_view() -> void:
+	_goal_position = Vector3.ZERO
+	position = Vector3.ZERO
+	_goal_size = start_size
+	_size = start_size
+	camera.size = _size
+
+
+func get_target_position() -> Vector3:
+	return _goal_position
+
+
+func get_size() -> float:
+	return _size
+
+
+func get_zoom_percent() -> float:
+	return (start_size / _size) * 100.0
+
+
+func _handle_mouse_button(event: InputEventMouseButton) -> void:
+	if event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_UP:
+		zoom_in()
+	elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+		zoom_out()
+	elif event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_MIDDLE, MOUSE_BUTTON_RIGHT]:
+		_dragging = event.pressed
 		if _dragging:
-			var motion := event as InputEventMouseMotion
-			_drag_distance += motion.relative.length()
-			if _drag_distance > 3.0:
-				_pan_by(motion.relative, 1.0)
-
-	elif event is InputEventScreenTouch:
-		var touch := event as InputEventScreenTouch
-		if touch.pressed and _active_touch == -1:
-			_active_touch = touch.index
-		elif not touch.pressed and touch.index == _active_touch:
-			_active_touch = -1
-
-	elif event is InputEventScreenDrag:
-		var drag := event as InputEventScreenDrag
-		if drag.index == _active_touch:
-			_pan_by(drag.relative, 1.0)
-		# Pinch: compare against every other finger on the screen.
-		for i in 64:
-			if i == drag.index:
-				continue
-			if _touches.has(i):
-				var other: Vector2 = _touches[i]
-				var span := drag.position.distance_to(other)
-				if _pinch_distance > 0.0:
-					_zoom_by(clampf(_pinch_distance / span, 0.9, 1.1))
-				_pinch_distance = span
-				break
+			Input.set_default_cursor_shape(Input.CURSOR_DRAG)
+		else:
+			Input.set_default_cursor_shape(Input.CURSOR_ARROW)
 
 
-func _pan_by(relative: Vector2, factor: float) -> void:
-	var right := _camera.global_transform.basis.x
-	var forward := Vector3(-right.z, 0.0, right.x).normalized()
-	var scale_factor := _camera.size / START_SIZE
-	_target += (right * -relative.x + forward * relative.y) * scale_factor * factor
-	_target.x = clampf(_target.x, -pan_bounds, pan_bounds)
-	_target.z = clampf(_target.z, -pan_bounds, pan_bounds)
+func _handle_touch(event: InputEventScreenTouch) -> void:
+	if event.pressed:
+		_touches[event.index] = event.position
+	else:
+		_touches.erase(event.index)
+	_refresh_pinch()
 
 
-func _zoom_by(factor: float) -> void:
-	_target_size = clampf(_target_size * factor, MIN_SIZE, MAX_SIZE)
+func _handle_drag(event: InputEventScreenDrag) -> void:
+	_touches[event.index] = event.position
+	if _touches.size() >= 2:
+		var distance := _touch_distance()
+		if _pinching and distance > 4.0 and _pinch_distance > 4.0:
+			zoom_by(_pinch_distance / distance)
+		_pinch_distance = distance
+		_pinching = true
+	elif _touches.size() == 1 and not _pinching:
+		pan_screen(event.relative)
+
+
+func _refresh_pinch() -> void:
+	if _touches.size() >= 2:
+		_pinch_distance = _touch_distance()
+		_pinching = true
+	else:
+		_pinching = false
+		_pinch_distance = 0.0
+
+
+func _touch_distance() -> float:
+	var keys := _touches.keys()
+	if keys.size() < 2:
+		return 0.0
+	return (_touches[keys[0]] as Vector2).distance_to(_touches[keys[1]] as Vector2)
+
+
+func _screen_right() -> Vector3:
+	var b := camera.global_transform.basis
+	return Vector3(b.x.x, 0.0, b.x.z).normalized()
+
+
+func _screen_forward() -> Vector3:
+	var b := camera.global_transform.basis
+	return Vector3(-b.z.x, 0.0, -b.z.z).normalized()
+
+
+func _clamp_goal() -> void:
+	var limit := grid_size * 0.5 - bounds_margin
+	_goal_position.x = clampf(_goal_position.x, -limit, limit)
+	_goal_position.z = clampf(_goal_position.z, -limit, limit)
+	_goal_position.y = 0.0
