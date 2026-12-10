@@ -53,6 +53,7 @@ layout_mode = 2
 theme_override_constants/separation = 0
 
 [node name="Title" type="Label" parent="Root/Margin/Stack/Top/Brand/Pad/Stack"]
+unique_name_in_owner = true
 layout_mode = 2
 theme_override_font_sizes/font_size = 15
 text = "METROPOLIS"
@@ -68,7 +69,7 @@ text = "TILE 32,32"
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_color = Color(0.376471, 0.431373, 0.501961, 1)
-theme_override_font_sizes/font_size = 10
+theme_override_font_sizes/font_size = 11
 text = "SEED 000000 · 64 × 64"
 
 [node name="Spacer" type="Control" parent="Root/Margin/Stack/Top"]
@@ -111,13 +112,24 @@ layout_mode = 2
 mouse_filter = 2
 
 [node name="Hint" type="Label" parent="Root/Margin/Stack/Bottom/Pad/Row"]
+unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.576471, 0.639216, 0.721569, 1)
 theme_override_font_sizes/font_size = 11
-text = "DRAG TO PAN  ·  SCROLL OR PINCH TO ZOOM  ·  ESC FOR MENU"
+text = "DRAG / WASD TO PAN  ·  WHEEL / PINCH / +− TO ZOOM  ·  ESC FOR MENU"
 clip_text = true
+
+[node name="ChunkLabel" type="Label" parent="Root/Margin/Stack/Bottom/Pad/Row"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(86, 0)
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.376471, 0.431373, 0.501961, 1)
+theme_override_font_sizes/font_size = 11
+text = "CHUNKS 0/0"
+horizontal_alignment = 2
 
 [node name="ZoomLabel" type="Label" parent="Root/Margin/Stack/Bottom/Pad/Row"]
 unique_name_in_owner = true

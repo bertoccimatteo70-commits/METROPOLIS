@@ -26,14 +26,18 @@ sky = SubResource("Sky_city")
 ambient_light_source = 3
 ambient_light_color = Color(0.611765, 0.721569, 0.737255, 1)
 ambient_light_sky_contribution = 0.65
-ambient_light_energy = 0.55
+ambient_light_energy = 0.52
 tonemap_mode = 3
 tonemap_exposure = 1.0
+tonemap_white = 6.0
+adjustment_enabled = true
+adjustment_contrast = 1.04
+adjustment_saturation = 1.08
 fog_enabled = true
 fog_light_color = Color(0.47451, 0.588235, 0.611765, 1)
 fog_light_energy = 0.5
-fog_density = 0.003
-fog_sky_affect = 0.15
+fog_density = 0.0025
+fog_sky_affect = 0.18
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_water"]
 shader = ExtResource("6_water")
@@ -56,11 +60,18 @@ environment = SubResource("Environment_city")
 
 [node name="Sun" type="DirectionalLight3D" parent="."]
 light_color = Color(1, 0.964706, 0.898039, 1)
-light_energy = 1.05
+light_energy = 1.12
+light_angular_distance = 0.45
 shadow_enabled = true
-shadow_bias = 0.05
-shadow_normal_bias = 1.2
-directional_shadow_max_distance = 120.0
+shadow_bias = 0.04
+shadow_normal_bias = 1.0
+shadow_blur = 1.2
+directional_shadow_max_distance = 180.0
+
+[node name="Fill" type="DirectionalLight3D" parent="."]
+light_color = Color(0.60, 0.74, 0.92, 1)
+light_energy = 0.16
+shadow_enabled = false
 
 [node name="Terrain" type="Node3D" parent="."]
 script = ExtResource("2_terrain")
