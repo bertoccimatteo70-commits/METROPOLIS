@@ -4,6 +4,8 @@ extends RefCounted
 ## so the same data drives the chunk meshes, the props and the water shader.
 ##
 ## Heights are stored per grid vertex: (map_width + 1) * (map_height + 1).
+## There is no fixed map size: every call uses the width and height in the
+## city settings, and the chunk streamer builds only what the camera sees.
 
 const MIN_HEIGHT := -6.0
 const MAX_HEIGHT := 22.0
@@ -24,6 +26,8 @@ var _hills: FastNoiseLite
 var _detail: FastNoiseLite
 var _ridges: FastNoiseLite
 var _warp: FastNoiseLite
+var _coast: FastNoiseLite
+var _basins: FastNoiseLite
 
 
 func configure(width: int, height: int, new_seed: int, new_water_level := 0.0) -> void:
@@ -39,6 +43,8 @@ func _setup_noise() -> void:
 	_detail = _make_noise(seed_value + 71, 0.13, 2, 0.5)
 	_ridges = _make_noise(seed_value + 131, 0.025, 3, 0.5)
 	_warp = _make_noise(seed_value + 211, 0.04, 2, 0.5)
+	_coast = _make_noise(seed_value + 307, 0.018, 3, 0.5)
+	_basins = _make_noise(seed_value + 401, 0.035, 3, 0.5)
 
 
 func _make_noise(noise_seed: int, frequency: float, octaves: int, gain: float) -> FastNoiseLite:
@@ -73,6 +79,7 @@ func generate() -> int:
 
 
 ## Continuous height in grid space. x = 0..map_width, z = 0..map_height.
+## The same seed and size always return the same field.
 func sample_height(x: float, z: float) -> float:
 	var nx := (x / float(map_width)) * 2.0 - 1.0
 	var nz := (z / float(map_height)) * 2.0 - 1.0
@@ -85,14 +92,30 @@ func sample_height(x: float, z: float) -> float:
 
 	# Rounded-square falloff: more usable land than a circle, still an island.
 	var radius := pow(pow(wx, 4.0) + pow(wz, 4.0), 0.25)
-	var coast := 1.0 - smoothstep(0.50, 0.96, radius)
+	var coast_shift := _coast.get_noise_2d(x, z) * 0.055
+	var inner := 0.47 + coast_shift
+	var outer := 0.93 + coast_shift * 1.5
+	var coast := 1.0 - smoothstep(inner, outer, radius)
 
 	var hills := _hills.get_noise_2d(x, z)
 	var detail := _detail.get_noise_2d(x, z)
 	var ridge := maxf(0.0, _ridges.get_noise_2d(x, z))
 
-	var land := 1.9 + hills * 3.0 + detail * 0.4 + ridge * ridge * 9.0
-	var height := lerpf(-3.6, land, coast)
+	# The seed also changes the vertical character of the island.
+	var height_bias := _coast.get_noise_2d(x * 0.22 + 47.0, z * 0.22 - 83.0)
+	var land := 1.75 + hills * (2.7 + height_bias * 0.55) + detail * 0.45
+	land += ridge * ridge * (8.0 + height_bias * 2.0)
+	var height := lerpf(-3.8, land, coast)
+
+	# Flatter, wider beaches read better than a hard height step at the water.
+	var beach_band := 1.0 - smoothstep(0.05, 1.8, absf(height - 0.75))
+	height = lerpf(height, 0.75, beach_band * 0.16)
+
+	# Shallow inland basins can fill with water and become lakes.
+	var basin := smoothstep(0.35, 0.72, _basins.get_noise_2d(x, z))
+	var inland := smoothstep(1.5, 5.0, land) * coast
+	height -= basin * inland * 2.2
+
 	return clampf(height, MIN_HEIGHT, MAX_HEIGHT)
 
 
@@ -119,10 +142,11 @@ func get_height(grid_x: float, grid_z: float) -> float:
 ## Encodes heights into an R8 texture. The water shader samples this to know
 ## the sea depth under every pixel. 0.125 m steps are enough for the visuals.
 func build_height_texture() -> ImageTexture:
-	var image := Image.create(map_width + 1, map_height + 1, false, Image.FORMAT_R8)
+	var image := Image.create(map_width + 1, map_height + 1, true, Image.FORMAT_R8)
 	var row := map_width + 1
 	for z in map_height + 1:
 		for x in map_width + 1:
 			var encoded := clampf((heights[z * row + x] + HEIGHT_OFFSET) / HEIGHT_RANGE, 0.0, 1.0)
 			image.set_pixel(x, z, Color(encoded, encoded, encoded, 1.0))
+	image.generate_mipmaps()
 	return ImageTexture.create_from_image(image)
