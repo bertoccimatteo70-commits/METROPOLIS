@@ -1,20 +1,32 @@
+class_name CityProps
 extends Node3D
-## Scattered low-poly trees and rocks. Decoration only; it keeps the first
-## island readable and gives the isometric camera real depth cues.
+## Low-poly trees and rocks placed on the generated height field. Only four
+## MultiMesh nodes are created, so the decoration never floods the scene tree.
 
-@export var grid_size := 64
-@export var tree_count := 110
-@export var rock_count := 46
-@export var clear_radius := 8.0
-@export var random_seed := 20261210
+@export var tree_count := 130
+@export var rock_count := 42
+@export var clear_radius := 7.0
+@export var seed_offset := 20261210
 
 var _rng := RandomNumberGenerator.new()
+var _forest := FastNoiseLite.new()
+var _terrain: CityTerrain
 
 
-func _ready() -> void:
-	_rng.seed = random_seed
+## Called by the city scene after each generation.
+func rebuild(seed_value: int, terrain: CityTerrain) -> void:
+	_terrain = terrain
+	for child in get_children():
+		child.free()
+	if _terrain == null:
+		return
+
+	_rng.seed = seed_value + seed_offset
+	_forest.seed = seed_value + 401
+	_forest.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	_forest.frequency = 0.06
+
 	var occupied: Array[Vector2] = []
-
 	var trunks: Array[Transform3D] = []
 	var broad_crowns: Array[Transform3D] = []
 	var broad_colors: Array[Color] = []
@@ -25,27 +37,27 @@ func _ready() -> void:
 	var pine_palette := [Color("3b7458"), Color("447f60"), Color("336a4f")]
 
 	for i in tree_count:
-		var spot := _find_spot(occupied)
-		if spot == Vector2.INF:
+		var spot := _find_spot(occupied, 0.9, 0.55, true)
+		if spot == Vector3.INF:
 			break
-		occupied.append(spot)
+		occupied.append(Vector2(spot.x, spot.z))
 		var s := _rng.randf_range(0.75, 1.35)
 		var yaw := _rng.randf() * TAU
 		trunks.append(Transform3D(
 			Basis(Vector3.UP, yaw).scaled(Vector3(s, s, s)),
-			Vector3(spot.x, 0.4 * s, spot.y)
+			Vector3(spot.x, spot.y + 0.4 * s, spot.z)
 		))
 		if _rng.randf() < 0.55:
 			var crown_scale := Vector3(s, s * _rng.randf_range(0.85, 1.15), s)
 			broad_crowns.append(Transform3D(
 				Basis(Vector3.UP, yaw * 0.5).scaled(crown_scale),
-				Vector3(spot.x, 1.05 * s, spot.y)
+				Vector3(spot.x, spot.y + 1.05 * s, spot.z)
 			))
 			broad_colors.append((broad_palette[_rng.randi() % broad_palette.size()] as Color).srgb_to_linear())
 		else:
 			pine_crowns.append(Transform3D(
 				Basis(Vector3.UP, yaw).scaled(Vector3(s, s, s)),
-				Vector3(spot.x, 1.35 * s, spot.y)
+				Vector3(spot.x, spot.y + 1.35 * s, spot.z)
 			))
 			pine_colors.append((pine_palette[_rng.randi() % pine_palette.size()] as Color).srgb_to_linear())
 
@@ -53,13 +65,13 @@ func _ready() -> void:
 	var rock_colors: Array[Color] = []
 	var rock_palette := [Color("8c9187"), Color("7d8279"), Color("9aa096")]
 	for i in rock_count:
-		var spot := _find_spot(occupied)
-		if spot == Vector2.INF:
+		var spot := _find_spot(occupied, 0.25, 0.9, false)
+		if spot == Vector3.INF:
 			break
-		occupied.append(spot)
+		occupied.append(Vector2(spot.x, spot.z))
 		var rs := _rng.randf_range(0.5, 1.25)
 		var rock_basis := Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(rs * 1.3, rs * 0.7, rs * 1.1))
-		rocks.append(Transform3D(rock_basis, Vector3(spot.x, rs * 0.1, spot.y)))
+		rocks.append(Transform3D(rock_basis, Vector3(spot.x, spot.y + rs * 0.1, spot.z)))
 		rock_colors.append((rock_palette[_rng.randi() % rock_palette.size()] as Color).srgb_to_linear())
 
 	_add_multimesh("Trunks", _trunk_mesh(), trunks, [])
@@ -68,20 +80,29 @@ func _ready() -> void:
 	_add_multimesh("Rocks", _sphere_mesh(0.42, 0.7), rocks, rock_colors)
 
 
-func _find_spot(occupied: Array[Vector2]) -> Vector2:
-	var limit := grid_size * 0.5 - 2.5
-	for attempt in 60:
-		var spot := Vector2(_rng.randf_range(-limit, limit), _rng.randf_range(-limit, limit))
-		if spot.length() < clear_radius:
+func _find_spot(occupied: Array[Vector2], min_height: float, max_slope: float, needs_forest: bool) -> Vector3:
+	var size := _terrain.get_map_size()
+	var limit := Vector2(size) * 0.5 - Vector2(2.5, 2.5)
+	for attempt in 80:
+		var x := _rng.randf_range(-limit.x, limit.x)
+		var z := _rng.randf_range(-limit.y, limit.y)
+		if Vector2(x, z).length() < clear_radius:
+			continue
+		var height := _terrain.get_height_at(x, z)
+		if height < _terrain.water_level + min_height:
+			continue
+		if _terrain.get_slope_at(x, z) > max_slope:
+			continue
+		if needs_forest and _forest.get_noise_2d(x, z) < -0.2:
 			continue
 		var free := true
 		for other in occupied:
-			if spot.distance_to(other) < 1.6:
+			if Vector2(x, z).distance_to(other) < 1.6:
 				free = false
 				break
 		if free:
-			return spot
-	return Vector2.INF
+			return Vector3(x, height, z)
+	return Vector3.INF
 
 
 func _add_multimesh(node_name: String, mesh: Mesh, transforms: Array[Transform3D], colors: Array[Color]) -> void:

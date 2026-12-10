@@ -1,9 +1,11 @@
+class_name IsometricCameraRig
 extends Node3D
 ## Fixed isometric camera rig.
 ## Pan with mouse drag, touch drag, arrow/WASD keys or trackpad.
 ## Zoom with the wheel, pinch or trackpad magnify.
 
-@export var grid_size := 64
+@export var map_width := 64
+@export var map_height := 64
 @export var start_size := 54.0
 @export var min_size := 12.0
 @export var max_size := 96.0
@@ -119,6 +121,16 @@ func get_target_position() -> Vector3:
 	return _goal_position
 
 
+func set_map_size(width: int, height: int) -> void:
+	map_width = maxi(width, 8)
+	map_height = maxi(height, 8)
+	_clamp_goal()
+
+
+func get_map_size() -> Vector2i:
+	return Vector2i(map_width, map_height)
+
+
 func get_size() -> float:
 	return _size
 
@@ -187,7 +199,8 @@ func _screen_forward() -> Vector3:
 
 
 func _clamp_goal() -> void:
-	var limit := grid_size * 0.5 - bounds_margin
-	_goal_position.x = clampf(_goal_position.x, -limit, limit)
-	_goal_position.z = clampf(_goal_position.z, -limit, limit)
+	var limit_x := float(map_width) * 0.5 - bounds_margin
+	var limit_z := float(map_height) * 0.5 - bounds_margin
+	_goal_position.x = clampf(_goal_position.x, -limit_x, limit_x)
+	_goal_position.z = clampf(_goal_position.z, -limit_z, limit_z)
 	_goal_position.y = 0.0
