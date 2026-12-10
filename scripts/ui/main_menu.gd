@@ -18,9 +18,9 @@ extends Control
 @onready var _fullscreen_toggle: CheckButton = %FullscreenToggle
 @onready var _fullscreen_note: Label = %FullscreenNote
 @onready var _back_button: Button = %BackButton
-@onready var _map_size_spin: SpinBox = %MapSizeSpin
-@onready var _map_size_value: Label = %MapSizeValue
-@onready var _map_size_label: Label = %MapSizeLabel
+var _map_size_spin: SpinBox
+var _map_size_value: Label
+var _map_size_label: Label
 
 
 func _ready() -> void:
@@ -32,6 +32,7 @@ func _ready() -> void:
 	_back_button.pressed.connect(_close_settings)
 	_volume_slider.value_changed.connect(_on_volume_changed)
 	_fullscreen_toggle.toggled.connect(Settings.set_fullscreen)
+	_setup_map_size_controls()
 	_map_size_spin.value_changed.connect(_on_map_size_changed)
 
 	_map_size_spin.value = Settings.map_size
@@ -80,6 +81,51 @@ func _quit() -> void:
 func _on_volume_changed(value: float) -> void:
 	Settings.set_master_volume(value / 100.0)
 	_volume_value.text = "%d%%" % roundi(value)
+
+
+## Older menu scenes did not ship the map-size row. Build it from the shared
+## theme when it is absent, so the saved sizes work without a second scene.
+func _setup_map_size_controls() -> void:
+	_map_size_label = get_node_or_null("%MapSizeLabel") as Label
+	_map_size_spin = get_node_or_null("%MapSizeSpin") as SpinBox
+	_map_size_value = get_node_or_null("%MapSizeValue") as Label
+	if _map_size_spin != null and _map_size_label != null and _map_size_value != null:
+		return
+
+	var row := HBoxContainer.new()
+	row.name = "MapRow"
+	row.add_theme_constant_override("separation", 12)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	_map_size_label = Label.new()
+	_map_size_label.name = "MapSizeLabel"
+	_map_size_label.text = "MAP SIZE"
+	_map_size_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_map_size_label.add_theme_font_size_override("font_size", 12)
+	_map_size_label.add_theme_color_override("font_color", UiTheme.MUTED)
+	row.add_child(_map_size_label)
+
+	_map_size_spin = SpinBox.new()
+	_map_size_spin.name = "MapSizeSpin"
+	_map_size_spin.custom_minimum_size = Vector2(112, 40)
+	_map_size_spin.min_value = Settings.MIN_MAP_SIZE
+	_map_size_spin.max_value = Settings.MAX_MAP_SIZE
+	_map_size_spin.step = 1
+	_map_size_spin.select_all_on_focus = true
+	_map_size_spin.update_on_text_changed = true
+	row.add_child(_map_size_spin)
+
+	_map_size_value = Label.new()
+	_map_size_value.name = "MapSizeValue"
+	_map_size_value.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_map_size_value.add_theme_font_size_override("font_size", 12)
+	_map_size_value.add_theme_color_override("font_color", UiTheme.MUTED)
+	row.add_child(_map_size_value)
+
+	var button_row := _content.get_node_or_null("ButtonRow")
+	_content.add_child(row)
+	if button_row != null:
+		_content.move_child(row, button_row.get_index())
 
 
 func _on_map_size_changed(value: float) -> void:
