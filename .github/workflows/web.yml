@@ -58,6 +58,9 @@ jobs:
       - name: Import project
         run: godot --headless --path . --import
 
+      - name: Run headless verification
+        run: godot --headless --path . --script tests/verify.gd
+
       - name: Export web build
         run: |
           set -euo pipefail
