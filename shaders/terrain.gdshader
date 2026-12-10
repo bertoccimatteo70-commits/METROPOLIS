@@ -1,21 +1,41 @@
 shader_type spatial;
-render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
+render_mode cull_back, diffuse_burley, specular_schlick_ggx;
 
-uniform vec3 grass_a : source_color = vec3(0.196, 0.302, 0.216);
-uniform vec3 grass_b : source_color = vec3(0.243, 0.361, 0.251);
-uniform vec3 shore_color : source_color = vec3(0.596, 0.549, 0.396);
-uniform vec3 line_color : source_color = vec3(0.055, 0.086, 0.078);
-uniform float line_opacity : hint_range(0.0, 1.0) = 0.32;
-uniform float major_opacity : hint_range(0.0, 1.0) = 0.5;
-uniform float cell_size = 1.0;
-uniform float grid_extent = 32.0;
-uniform float major_every = 8.0;
+uniform vec3 grass_light : source_color = vec3(0.37, 0.56, 0.29);
+uniform vec3 grass_dark : source_color = vec3(0.24, 0.38, 0.20);
+uniform vec3 dry_grass : source_color = vec3(0.55, 0.51, 0.32);
+uniform vec3 sand : source_color = vec3(0.78, 0.70, 0.53);
+uniform vec3 seabed : source_color = vec3(0.30, 0.38, 0.28);
+uniform vec3 rock : source_color = vec3(0.41, 0.41, 0.36);
+uniform vec3 grid_color : source_color = vec3(0.10, 0.17, 0.11);
+uniform float water_level = 0.0;
+uniform float grid_opacity : hint_range(0.0, 1.0) = 0.22;
 
 varying vec3 world_pos;
+varying vec3 world_normal;
 
-void vertex() {
-	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+
+float hash(vec2 p) {
+	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
 }
+
+
+float value_noise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	float a = hash(i);
+	float b = hash(i + vec2(1.0, 0.0));
+	float c = hash(i + vec2(0.0, 1.0));
+	float d = hash(i + vec2(1.0, 1.0));
+	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+
+float fbm2(vec2 p) {
+	return value_noise(p) * 0.65 + value_noise(p * 2.03 + 17.0) * 0.35;
+}
+
 
 float line_mask(vec2 coord) {
 	vec2 deriv = max(fwidth(coord), vec2(0.0001));
@@ -23,23 +43,48 @@ float line_mask(vec2 coord) {
 	return 1.0 - smoothstep(0.0, 1.4, min(dist.x, dist.y));
 }
 
+
+void vertex() {
+	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+}
+
+
 void fragment() {
-	vec2 p = world_pos.xz / cell_size;
-	float noise = fract(sin(dot(floor(p), vec2(12.9898, 78.233)) + 4.1414) * 43758.5453);
-	float checker = mod(floor(p.x) + floor(p.y), 2.0);
+	float h = world_pos.y - water_level;
+	float slope = 1.0 - clamp(world_normal.y, 0.0, 1.0);
 
-	vec3 base = mix(grass_a, grass_b, noise);
-	base *= 1.0 - checker * 0.03;
+	float n_low = fbm2(world_pos.xz * 0.09);
+	float n_mid = fbm2(world_pos.xz * 0.33 + 11.0);
+	float n_fine = value_noise(world_pos.xz * 1.7 + 4.0);
 
-	float minor = line_mask(p) * line_opacity;
-	float major = line_mask(p / major_every) * major_opacity;
-	base = mix(base, line_color, max(minor, major));
+	// Grass has two tones and a little fine grain.
+	vec3 col = mix(grass_dark, grass_light, n_mid * 0.7 + n_fine * 0.3);
 
-	float edge = max(abs(world_pos.x), abs(world_pos.z));
-	float shore = smoothstep(grid_extent - 1.0, grid_extent - 0.15, edge);
-	base = mix(base, shore_color, shore);
+	// Dry patches on flat land.
+	float dry = smoothstep(0.58, 0.78, n_low) * smoothstep(1.2, 4.0, h);
+	col = mix(col, dry_grass, dry * 0.55);
 
-	ALBEDO = base;
-	ROUGHNESS = 0.94;
-	SPECULAR = 0.15;
+	// Sandy beach with a soft, noisy edge.
+	float beach = 1.0 - smoothstep(0.35, 1.25, h + (n_mid - 0.5) * 0.55);
+	col = mix(col, sand, beach * 0.95);
+
+	// Wet sand and the seabed, kept for shallow edges.
+	float wet = 1.0 - smoothstep(-0.55, 0.15, h);
+	col = mix(col, sand * 0.72, wet * 0.55);
+	float under = 1.0 - smoothstep(-1.1, 0.0, h);
+	col = mix(col, seabed, under);
+
+	// Rock on steep faces.
+	float rock_mask = smoothstep(0.30, 0.62, slope + (n_fine - 0.5) * 0.10);
+	col = mix(col, rock, rock_mask);
+
+	// Faint grid on buildable land.
+	float land = smoothstep(0.35, 0.9, h);
+	float grid = line_mask(world_pos.xz);
+	col = mix(col, grid_color, grid * grid_opacity * land * (1.0 - rock_mask * 0.7));
+
+	ALBEDO = col;
+	ROUGHNESS = 0.93;
+	SPECULAR = 0.16;
 }
