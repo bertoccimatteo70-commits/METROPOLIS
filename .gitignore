@@ -1,0 +1,18 @@
+# Godot import cache and local build output
+.godot/
+build/
+*.apk
+*.aab
+*.keystore
+
+# Local toolchain (Godot editor, export templates)
+tools/
+
+# Web export is produced by CI
+website/game/*
+!website/game/.gitkeep
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+*.tmp
