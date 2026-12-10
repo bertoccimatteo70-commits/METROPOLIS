@@ -1,8 +1,11 @@
 class_name CityTerrain
 extends Node3D
-## Chunked procedural terrain. The height field comes from TerrainGenerator;
-## this node turns it into a small number of chunk meshes, a few frames at a
-## time, so a new map never freezes the game.
+## Chunked procedural terrain with camera-driven streaming.
+##
+## The height field is generated once per map. Chunk meshes are created only
+## while they are near the camera, and freed again when the camera moves away.
+## That keeps a 64, 128, 256 or larger map responsive without changing the
+## terrain data or the camera controls.
 
 signal generation_started(seed_value: int)
 signal generation_progress(percent: int)
@@ -16,15 +19,36 @@ const TERRAIN_SHADER := preload("res://shaders/terrain.gdshader")
 @export var seed_value := 123456
 @export var water_level := 0.0
 @export var chunks_per_frame := 3
+@export var stream_margin_chunks := 2.0
+@export var unload_margin_chunks := 4.0
 
 var generator := TerrainGenerator.new()
 
 var _material: ShaderMaterial
 var _height_texture: ImageTexture
 var _chunks_root: Node3D
-var _chunks: Array[MeshInstance3D] = []
+var _slots: Array[ChunkSlot] = []
+var _build_queue: Array[ChunkSlot] = []
+var _stream_focus := Vector3.ZERO
+var _stream_size := 54.0
+var _sort_focus := Vector3.ZERO
+var _columns := 0
+var _rows := 0
+var _total_chunks := 0
+var _loaded_count := 0
 var _generation_id := 0
 var _generating := false
+var _initial_total := 0
+var _initial_remaining := 0
+
+
+class ChunkSlot:
+	var x: int
+	var z: int
+	var center := Vector3.ZERO
+	var instance: MeshInstance3D = null
+	var loaded := false
+	var queued := false
 
 
 func _ready() -> void:
@@ -32,13 +56,13 @@ func _ready() -> void:
 	_chunks_root.name = "Chunks"
 	add_child(_chunks_root)
 	_build_material()
+	set_process(true)
 
 
 func _build_material() -> void:
 	_material = ShaderMaterial.new()
 	_material.shader = TERRAIN_SHADER
-	# Code-set uniforms do not pass through source_color, so the sRGB palette
-	# is linearized before it reaches the shader.
+	# Colors are set from code so the source_color hint converts sRGB to linear.
 	_material.set_shader_parameter("grass_light", _srgb("5f8f4b"))
 	_material.set_shader_parameter("grass_dark", _srgb("3d6234"))
 	_material.set_shader_parameter("dry_grass", _srgb("8b8252"))
@@ -46,21 +70,67 @@ func _build_material() -> void:
 	_material.set_shader_parameter("seabed", _srgb("4d6047"))
 	_material.set_shader_parameter("rock", _srgb("68685d"))
 	_material.set_shader_parameter("grid_color", _srgb("1b2b1d"))
-	_material.set_shader_parameter("grid_opacity", 0.22)
+	_material.set_shader_parameter("grid_opacity", 0.14)
 	_material.set_shader_parameter("water_level", water_level)
+	_material.set_shader_parameter("detail_normal", _build_detail_normal())
 
 
+## A small procedural normal map gives the ground a surface instead of a flat
+## plastic color. It is generated locally, so there is no downloaded asset.
+func _build_detail_normal() -> NoiseTexture2D:
+	var noise := FastNoiseLite.new()
+	noise.seed = 991
+	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	noise.frequency = 0.045
+	noise.fractal_type = FastNoiseLite.FRACTAL_FBM
+	noise.fractal_octaves = 4
+	noise.fractal_gain = 0.55
+	var texture := NoiseTexture2D.new()
+	texture.width = 256
+	texture.height = 256
+	texture.seamless = true
+	texture.as_normal_map = true
+	texture.bump_strength = 2.2
+	texture.noise = noise
+	return texture
+
+
+## Code-set uniforms do not pass through the source_color conversion, so the
+## sRGB palette is linearized here before it reaches the shader.
 func _srgb(hex: String) -> Color:
 	return Color(hex).srgb_to_linear()
 
 
-## Rebuilds the map. Chunks are created over several frames; the old map stays
-## hidden until the new one is ready.
-func generate(new_seed: int) -> void:
+func _process(_delta: float) -> void:
+	if _build_queue.is_empty():
+		return
+	var budget := maxi(chunks_per_frame, 1)
+	var built := 0
+	while built < budget and not _build_queue.is_empty():
+		var slot: ChunkSlot = _build_queue.pop_front()
+		slot.queued = false
+		if slot.loaded:
+			continue
+		# A queued chunk can become obsolete while the camera keeps moving.
+		if not _generating and not _inside_radius(slot, _stream_focus, _unload_radius(_stream_size)):
+			continue
+		_load_chunk(slot)
+		built += 1
+		if _generating:
+			_initial_remaining = maxi(_initial_remaining - 1, 0)
+			var done := _initial_total - _initial_remaining
+			generation_progress.emit(clampi(int(100.0 * done / maxi(_initial_total, 1)), 0, 100))
+
+
+## Rebuilds the map from a seed. The old map stays visible until the chunks
+## around the camera are ready; only those chunks are built during startup.
+func generate(new_seed: int, focus := Vector3.ZERO, view_size := 54.0) -> void:
 	_generation_id += 1
 	var token := _generation_id
 	_generating = true
 	seed_value = new_seed
+	_stream_focus = focus
+	_stream_size = view_size
 	generation_started.emit(seed_value)
 	generation_progress.emit(0)
 
@@ -68,47 +138,79 @@ func generate(new_seed: int) -> void:
 	generator.generate()
 	_height_texture = generator.build_height_texture()
 
-	var old_chunks := _chunks
-	for chunk in old_chunks:
-		chunk.visible = false
+	var old_root := _chunks_root
+	if old_root != null:
+		old_root.name = "OldChunks"
 
-	var new_chunks: Array[MeshInstance3D] = []
-	var columns := int(ceil(float(map_width) / float(chunk_size)))
-	var rows := int(ceil(float(map_height) / float(chunk_size)))
-	var total := columns * rows
-	var done := 0
+	_columns = int(ceil(float(map_width) / float(chunk_size)))
+	_rows = int(ceil(float(map_height) / float(chunk_size)))
+	_build_slots()
 
-	for cz in rows:
-		for cx in columns:
-			if token != _generation_id or not is_inside_tree():
-				for chunk in new_chunks:
-					chunk.queue_free()
-				for chunk in old_chunks:
-					chunk.visible = true
-				return
-			new_chunks.append(_create_chunk(cx, cz))
-			done += 1
-			generation_progress.emit(int(100.0 * done / total))
-			if done % maxi(chunks_per_frame, 1) == 0:
-				await get_tree().process_frame
+	var new_root := Node3D.new()
+	new_root.name = "Chunks"
+	add_child(new_root)
+	_chunks_root = new_root
 
-	for chunk in old_chunks:
-		chunk.queue_free()
-	_chunks = new_chunks
+	var wanted := _desired_slots(_stream_focus, _stream_size)
+	_initial_total = wanted.size()
+	_initial_remaining = _initial_total
+	_enqueue(wanted, _stream_focus)
+	generation_progress.emit(0)
+
+	while _initial_remaining > 0 and token == _generation_id and is_inside_tree():
+		await get_tree().process_frame
+
+	if token != _generation_id:
+		new_root.queue_free()
+		return
+
+	if old_root != null:
+		old_root.queue_free()
 	_generating = false
+	generation_progress.emit(100)
 	generation_finished.emit(seed_value, map_width, map_height)
 
 
-func _create_chunk(chunk_x: int, chunk_z: int) -> MeshInstance3D:
-	var mesh := _build_chunk_mesh(chunk_x, chunk_z)
+func _build_slots() -> void:
+	_slots.clear()
+	_build_queue.clear()
+	_total_chunks = _columns * _rows
+	_loaded_count = 0
+	var half_w := float(map_width) * 0.5
+	var half_h := float(map_height) * 0.5
+	for cz in _rows:
+		for cx in _columns:
+			var slot := ChunkSlot.new()
+			slot.x = cx
+			slot.z = cz
+			var cells_x := mini(chunk_size, map_width - cx * chunk_size)
+			var cells_z := mini(chunk_size, map_height - cz * chunk_size)
+			var min_x := -half_w + cx * chunk_size
+			var min_z := -half_h + cz * chunk_size
+			slot.center = Vector3(min_x + cells_x * 0.5, water_level, min_z + cells_z * 0.5)
+			_slots.append(slot)
+
+
+func _load_chunk(slot: ChunkSlot) -> void:
+	var mesh := _build_chunk_mesh(slot.x, slot.z)
 	var instance := MeshInstance3D.new()
-	instance.name = "Chunk_%02d_%02d" % [chunk_x, chunk_z]
+	instance.name = "Chunk_%02d_%02d" % [slot.x, slot.z]
 	instance.mesh = mesh
 	instance.material_override = _material
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	instance.set_meta("center", mesh.get_aabb().get_center())
 	_chunks_root.add_child(instance)
-	return instance
+	slot.instance = instance
+	slot.loaded = true
+	_loaded_count += 1
+
+
+func _unload_chunk(slot: ChunkSlot) -> void:
+	if slot.instance != null:
+		slot.instance.queue_free()
+		slot.instance = null
+	if slot.loaded:
+		_loaded_count = maxi(_loaded_count - 1, 0)
+	slot.loaded = false
 
 
 func _build_chunk_mesh(chunk_x: int, chunk_z: int) -> ArrayMesh:
@@ -124,9 +226,15 @@ func _build_chunk_mesh(chunk_x: int, chunk_z: int) -> ArrayMesh:
 	var half_h := float(map_height) * 0.5
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
+	var tangents := PackedFloat32Array()
+	var colors := PackedColorArray()
+	var uvs := PackedVector2Array()
 	var indices := PackedInt32Array()
 	vertices.resize(stride * (cells_z + 1))
-	normals.resize(stride * (cells_z + 1))
+	normals.resize(vertices.size())
+	tangents.resize(vertices.size() * 4)
+	colors.resize(vertices.size())
+	uvs.resize(vertices.size())
 
 	var row_stride := map_width + 1
 	for z in cells_z + 1:
@@ -134,19 +242,35 @@ func _build_chunk_mesh(chunk_x: int, chunk_z: int) -> ArrayMesh:
 			var gx := start_x + x
 			var gz := start_z + z
 			var index := z * stride + x
-			vertices[index] = Vector3(-half_w + gx, generator.heights[gz * row_stride + gx], -half_h + gz)
-			normals[index] = _normal_at(gx, gz)
+			var height := generator.heights[gz * row_stride + gx]
+			vertices[index] = Vector3(-half_w + gx, height, -half_h + gz)
+			var normal := _normal_at(gx, gz)
+			normals[index] = normal
+			var tangent := Vector3(1.0, 0.0, 0.0)
+			tangent = tangent - normal * normal.dot(tangent)
+			if tangent.length_squared() < 0.0001:
+				tangent = Vector3(0.0, 0.0, 1.0)
+			tangent = tangent.normalized()
+			tangents[index * 4] = tangent.x
+			tangents[index * 4 + 1] = tangent.y
+			tangents[index * 4 + 2] = tangent.z
+			tangents[index * 4 + 3] = -1.0
+			colors[index] = Color(_ao_at(gx, gz), 0.0, 0.0, 1.0)
+			uvs[index] = Vector2(gx, gz) * 0.22
 
 	for z in cells_z:
 		for x in cells_x:
 			var i := z * stride + x
-			# Clockwise when seen from above: front faces point up.
+			# Front faces must wind clockwise when seen from above in Godot.
 			indices.append_array([i, i + 1, i + stride + 1, i, i + stride + 1, i + stride])
 
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
 	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TANGENT] = tangents
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
 	arrays[Mesh.ARRAY_INDEX] = indices
 
 	var mesh := ArrayMesh.new()
@@ -165,6 +289,26 @@ func _normal_at(gx: int, gz: int) -> Vector3:
 	var hd := generator.heights[zm * row + gx]
 	var hu := generator.heights[zp * row + gx]
 	return Vector3(hl - hr, 2.0, hd - hu).normalized()
+
+
+## Baked ambient occlusion from the local height field. Valleys and concave
+## slopes get a darker vertex color; ridges stay open and bright.
+func _ao_at(gx: int, gz: int) -> float:
+	var row := map_width + 1
+	var center := generator.heights[gz * row + gx]
+	var total := 0.0
+	var count := 0
+	for oz in [-2, 0, 2]:
+		for ox in [-2, 0, 2]:
+			if ox == 0 and oz == 0:
+				continue
+			var sx := clampi(gx + ox, 0, map_width)
+			var sz := clampi(gz + oz, 0, map_height)
+			total += generator.heights[sz * row + sx]
+			count += 1
+	var average := total / float(maxi(count, 1))
+	var concavity := clampf((average - center) * 0.24, 0.0, 0.7)
+	return clampf(1.0 - concavity, 0.45, 1.0)
 
 
 ## Height in world space. The map is centered on the origin.
@@ -195,16 +339,110 @@ func is_generating() -> bool:
 
 
 func get_chunk_count() -> int:
-	return _chunks.size()
+	return _loaded_count
 
 
-## Hides chunks that are outside the camera reach. For 64 x 64 every chunk
-## stays visible; the rule matters when the map grows.
+func get_total_chunk_count() -> int:
+	return _total_chunks
+
+
+func is_chunk_loaded(chunk_x: int, chunk_z: int) -> bool:
+	var slot := _slot_at(chunk_x, chunk_z)
+	return slot != null and slot.loaded
+
+
+func get_loaded_chunk_coords() -> Array[Vector2i]:
+	var result: Array[Vector2i] = []
+	for slot in _slots:
+		if slot.loaded:
+			result.append(Vector2i(slot.x, slot.z))
+	return result
+
+
+## Called by the city scene as the camera moves. Loads nearby chunks, keeps a
+## hysteresis ring loaded, and frees chunks outside the unload radius.
 func update_visibility(target: Vector3, view_size: float) -> void:
-	var reach := view_size * 1.4 + float(chunk_size) * 1.5
-	for chunk in _chunks:
-		var center: Vector3 = chunk.get_meta("center", Vector3.ZERO)
-		chunk.visible = absf(center.x - target.x) <= reach and absf(center.z - target.z) <= reach
+	_stream_focus = target
+	_stream_size = view_size
+	if _generating or _slots.is_empty():
+		return
+
+	var wanted := _desired_slots(target, view_size)
+	var wanted_set: Dictionary = {}
+	for slot in wanted:
+		wanted_set[slot] = true
+
+	var unload := _unload_radius(view_size)
+	for slot in _slots:
+		if slot.loaded and not wanted_set.has(slot):
+			if not _inside_radius(slot, target, unload):
+				_unload_chunk(slot)
+		elif not slot.loaded and not slot.queued and wanted_set.has(slot):
+			_enqueue_slot(slot)
+
+	_sort_queue()
+
+
+func _desired_slots(target: Vector3, view_size: float) -> Array[ChunkSlot]:
+	var result: Array[ChunkSlot] = []
+	var load_radius := _load_radius(view_size)
+	for slot in _slots:
+		if _inside_radius(slot, target, load_radius):
+			result.append(slot)
+	return result
+
+
+func _enqueue(slots: Array[ChunkSlot], focus: Vector3) -> void:
+	_sort_focus = focus
+	for slot in slots:
+		_enqueue_slot(slot)
+	_sort_queue()
+
+
+func _enqueue_slot(slot: ChunkSlot) -> void:
+	if slot.loaded or slot.queued:
+		return
+	slot.queued = true
+	_build_queue.append(slot)
+
+
+func _sort_queue() -> void:
+	if _build_queue.size() < 2:
+		return
+	_build_queue.sort_custom(_closer_than)
+
+
+func _closer_than(a: ChunkSlot, b: ChunkSlot) -> bool:
+	return a.center.distance_squared_to(_sort_focus) < b.center.distance_squared_to(_sort_focus)
+
+
+func _load_radius(view_size: float) -> float:
+	var aspect := _viewport_aspect()
+	var half_diag := sqrt(view_size * view_size + view_size * aspect * view_size * aspect) * 0.5
+	return half_diag + float(chunk_size) * (1.0 + stream_margin_chunks)
+
+
+func _unload_radius(view_size: float) -> float:
+	return _load_radius(view_size) + float(chunk_size) * unload_margin_chunks
+
+
+func _inside_radius(slot: ChunkSlot, target: Vector3, radius: float) -> bool:
+	var dx := slot.center.x - target.x
+	var dz := slot.center.z - target.z
+	return dx * dx + dz * dz <= radius * radius
+
+
+func _viewport_aspect() -> float:
+	if not is_inside_tree():
+		return 1.0
+	var size := get_viewport().get_visible_rect().size
+	return maxf(size.x / maxf(size.y, 1.0), 0.4)
+
+
+func _slot_at(chunk_x: int, chunk_z: int) -> ChunkSlot:
+	if chunk_x < 0 or chunk_z < 0 or chunk_x >= _columns or chunk_z >= _rows:
+		return null
+	return _slots[chunk_z * _columns + chunk_x]
 
 
 ## Center of a cell in world space. Available for future placement systems.
