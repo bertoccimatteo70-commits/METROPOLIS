@@ -1,4 +1,4 @@
-[gd_scene load_steps=12 format=3]
+[gd_scene load_steps=13 format=3]
 
 [ext_resource type="Script" path="res://scripts/world/city.gd" id="1_city"]
 [ext_resource type="Script" path="res://scripts/world/terrain.gd" id="2_terrain"]
@@ -6,6 +6,7 @@
 [ext_resource type="Script" path="res://scripts/world/camera_rig.gd" id="4_rig"]
 [ext_resource type="PackedScene" path="res://scenes/ui/hud.tscn" id="5_hud"]
 [ext_resource type="Shader" path="res://shaders/water.gdshader" id="6_water"]
+[ext_resource type="Script" path="res://scripts/world/water.gd" id="7_water"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_city"]
 sky_top_color = Color(0.164706, 0.309804, 0.419608, 1)
@@ -59,14 +60,15 @@ light_energy = 1.05
 shadow_enabled = true
 shadow_bias = 0.05
 shadow_normal_bias = 1.2
-directional_shadow_max_distance = 160.0
+directional_shadow_max_distance = 120.0
 
 [node name="Terrain" type="Node3D" parent="."]
 script = ExtResource("2_terrain")
 
 [node name="Water" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.7, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.04, 0)
 mesh = SubResource("PlaneMesh_water")
+script = ExtResource("7_water")
 
 [node name="Props" type="Node3D" parent="."]
 script = ExtResource("3_props")

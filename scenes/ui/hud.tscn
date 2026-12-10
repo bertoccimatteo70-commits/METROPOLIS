@@ -35,6 +35,7 @@ theme_override_constants/separation = 8
 [node name="Top" type="HBoxContainer" parent="Root/Margin/Stack"]
 layout_mode = 2
 mouse_filter = 2
+theme_override_constants/separation = 8
 
 [node name="Brand" type="PanelContainer" parent="Root/Margin/Stack/Top"]
 layout_mode = 2
@@ -63,10 +64,24 @@ theme_override_colors/font_color = Color(0.576471, 0.639216, 0.721569, 1)
 theme_override_font_sizes/font_size = 12
 text = "TILE 32,32"
 
+[node name="SeedLabel" type="Label" parent="Root/Margin/Stack/Top/Brand/Pad/Stack"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.376471, 0.431373, 0.501961, 1)
+theme_override_font_sizes/font_size = 10
+text = "SEED 000000 · 64 × 64"
+
 [node name="Spacer" type="Control" parent="Root/Margin/Stack/Top"]
 layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 2
+
+[node name="NewMapButton" type="Button" parent="Root/Margin/Stack/Top"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(108, 40)
+layout_mode = 2
+size_flags_vertical = 4
+text = "New Map"
 
 [node name="MenuButton" type="Button" parent="Root/Margin/Stack/Top"]
 unique_name_in_owner = true
