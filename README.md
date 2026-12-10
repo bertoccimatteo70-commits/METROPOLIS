@@ -1,5 +1,7 @@
 # METROPOLIS
 
+**Play in the browser:** <https://bertoccimatteo70-commits.github.io/METROPOLIS/>
+
 Isometric 3D city builder. This repository is the Day 1 foundation: a Godot 4
 project with a 64 × 64 island, a fixed isometric camera, a main menu and a web
 build that deploys to GitHub Pages.
@@ -14,6 +16,15 @@ build that deploys to GitHub Pages.
 
 ```bash
 godot --path .
+```
+
+## Android
+
+The repository includes an Android export preset (arm64-v8a, debug signing).
+With a JDK 17 and the Android SDK build-tools installed, run:
+
+```bash
+godot --headless --path . --export-debug "Android" build/android/METROPOLIS.apk
 ```
 
 ## Build the web version
