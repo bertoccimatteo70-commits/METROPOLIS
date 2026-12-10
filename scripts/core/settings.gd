@@ -1,0 +1,58 @@
+extends Node
+## Persisted player preferences. Owned by the "Settings" autoload.
+
+signal changed
+
+const SAVE_PATH := "user://settings.cfg"
+
+var master_volume := 0.8
+var fullscreen := false
+
+
+func _ready() -> void:
+	load_settings()
+	_apply_audio()
+	_apply_video()
+
+
+func load_settings() -> void:
+	var config := ConfigFile.new()
+	if config.load(SAVE_PATH) == OK:
+		master_volume = clampf(float(config.get_value("audio", "master_volume", master_volume)), 0.0, 1.0)
+		fullscreen = bool(config.get_value("video", "fullscreen", fullscreen))
+	if OS.has_feature("web"):
+		# The browser owns fullscreen on the web build.
+		fullscreen = false
+
+
+func save_settings() -> void:
+	var config := ConfigFile.new()
+	config.set_value("audio", "master_volume", master_volume)
+	config.set_value("video", "fullscreen", fullscreen)
+	config.save(SAVE_PATH)
+
+
+func set_master_volume(value: float) -> void:
+	master_volume = clampf(value, 0.0, 1.0)
+	_apply_audio()
+	save_settings()
+	changed.emit()
+
+
+func set_fullscreen(value: bool) -> void:
+	fullscreen = value
+	_apply_video()
+	save_settings()
+	changed.emit()
+
+
+func _apply_audio() -> void:
+	var bus := AudioServer.get_bus_index("Master")
+	AudioServer.set_bus_volume_db(bus, linear_to_db(master_volume) if master_volume > 0.0001 else -80.0)
+
+
+func _apply_video() -> void:
+	if OS.has_feature("web"):
+		return
+	var mode := DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
+	DisplayServer.window_set_mode(mode)
