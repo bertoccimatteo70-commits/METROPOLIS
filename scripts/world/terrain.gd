@@ -23,15 +23,13 @@ const TERRAIN_SHADER := preload("res://shaders/terrain.gdshader")
 @export var unload_margin_chunks := 4.0
 
 var generator := TerrainGenerator.new()
+var base_heights := PackedFloat32Array()
 
 var _material: ShaderMaterial
 var _height_texture: ImageTexture
 var _chunks_root: Node3D
 var _slots: Array[ChunkSlot] = []
 var _build_queue: Array[ChunkSlot] = []
-var _stream_focus := Vector3.ZERO
-var _stream_size := 54.0
-var _sort_focus := Vector3.ZERO
 var _columns := 0
 var _rows := 0
 var _total_chunks := 0
@@ -40,6 +38,9 @@ var _generation_id := 0
 var _generating := false
 var _initial_total := 0
 var _initial_remaining := 0
+var _stream_focus := Vector3.ZERO
+var _stream_size := 54.0
+var _sort_focus := Vector3.ZERO
 
 
 class ChunkSlot:
@@ -136,6 +137,7 @@ func generate(new_seed: int, focus := Vector3.ZERO, view_size := 54.0) -> void:
 
 	generator.configure(map_width, map_height, seed_value, water_level)
 	generator.generate()
+	base_heights = generator.heights.duplicate()
 	_height_texture = generator.build_height_texture()
 
 	var old_root := _chunks_root
@@ -328,6 +330,124 @@ func get_slope_at(world_x: float, world_z: float) -> float:
 
 func get_heightmap_texture() -> ImageTexture:
 	return _height_texture
+
+
+## Restores the generated height field, then flattens the ground under every
+## road and junction. Loaded chunks that the edit touched are rebuilt in
+## place. The height texture is rebuilt too, so water depth stays correct.
+func regrade_from_base(strokes: Array) -> Array[Vector2i]:
+	var touched: Dictionary = {}
+	if base_heights.is_empty() or base_heights.size() != generator.heights.size():
+		return []
+	generator.heights = base_heights.duplicate()
+	for stroke in strokes:
+		if not stroke is Dictionary:
+			continue
+		_apply_grade_stroke(stroke, touched)
+	var result: Array[Vector2i] = []
+	for key in touched:
+		result.append(key)
+		var slot := _slot_at(key.x, key.y)
+		if slot != null and slot.loaded:
+			_refresh_slot_mesh(slot)
+	_height_texture = generator.build_height_texture()
+	return result
+
+
+func _apply_grade_stroke(stroke: Dictionary, touched: Dictionary) -> void:
+	var kind := String(stroke.get("kind", "disc"))
+	var blend := maxf(float(stroke.get("blend", 3.0)), 0.0)
+	var half_width: float
+	var bbox: Rect2
+	if kind == "path":
+		var points: PackedVector2Array = stroke.get("points", PackedVector2Array())
+		if points.size() < 2:
+			return
+		half_width = maxf(float(stroke.get("half", 4.0)), 0.1)
+		var minimum := points[0]
+		var maximum := points[0]
+		for point in points:
+			minimum = Vector2(minf(minimum.x, point.x), minf(minimum.y, point.y))
+			maximum = Vector2(maxf(maximum.x, point.x), maxf(maximum.y, point.y))
+		bbox = Rect2(minimum, maximum - minimum)
+	else:
+		half_width = maxf(float(stroke.get("radius", 4.0)), 0.1)
+		var center: Vector2 = stroke.get("center", Vector2.ZERO)
+		bbox = Rect2(center - Vector2(half_width, half_width), Vector2(half_width, half_width) * 2.0)
+	var pad := half_width + blend
+	var padded := bbox.grow(pad)
+	var half_map := Vector2(float(map_width), float(map_height)) * 0.5
+	var gx_min := clampi(floori(padded.position.x + half_map.x), 0, map_width)
+	var gx_max := clampi(ceili(padded.end.x + half_map.x), 0, map_width)
+	var gz_min := clampi(floori(padded.position.y + half_map.y), 0, map_height)
+	var gz_max := clampi(ceili(padded.end.y + half_map.y), 0, map_height)
+	if gx_max <= gx_min or gz_max <= gz_min:
+		return
+	# Mark the chunks that the padded footprint can touch, even if some
+	# vertices end up with zero weight.
+	var chunk_x0 := clampi(floori((padded.position.x + half_map.x) / float(chunk_size)), 0, _columns - 1)
+	var chunk_x1 := clampi(floori((padded.end.x + half_map.x) / float(chunk_size)), 0, _columns - 1)
+	var chunk_z0 := clampi(floori((padded.position.y + half_map.y) / float(chunk_size)), 0, _rows - 1)
+	var chunk_z1 := clampi(floori((padded.end.y + half_map.y) / float(chunk_size)), 0, _rows - 1)
+	for cz in range(chunk_z0, chunk_z1 + 1):
+		for cx in range(chunk_x0, chunk_x1 + 1):
+			touched[Vector2i(cx, cz)] = true
+	var row := map_width + 1
+	for gz in range(gz_min, gz_max + 1):
+		var world_z := -half_map.y + float(gz)
+		for gx in range(gx_min, gx_max + 1):
+			var world_x := -half_map.x + float(gx)
+			var point := Vector2(world_x, world_z)
+			var distance := INF
+			var target := 0.0
+			if kind == "path":
+				var points: PackedVector2Array = stroke["points"]
+				var heights: PackedFloat32Array = stroke["heights"]
+				for i in points.size() - 1:
+					var a := points[i]
+					var b := points[i + 1]
+					var closest := Geometry2D.get_closest_point_to_segment(point, a, b)
+					var segment_distance := point.distance_to(closest)
+					if segment_distance < distance:
+						distance = segment_distance
+						var segment := b - a
+						var u := 0.0
+						if segment.length_squared() > 0.000001:
+							u = (closest - a).dot(segment) / segment.length_squared()
+						target = lerpf(heights[i], heights[mini(i + 1, heights.size() - 1)], clampf(u, 0.0, 1.0))
+			else:
+				var center: Vector2 = stroke["center"]
+				target = float(stroke.get("height", 0.0))
+				distance = point.distance_to(center)
+			if distance >= half_width + blend:
+				continue
+			var weight := 1.0 if distance <= half_width else 1.0 - smoothstep(half_width, half_width + blend, distance)
+			if weight <= 0.0001:
+				continue
+			var index := gz * row + gx
+			generator.heights[index] = clampf(lerpf(generator.heights[index], target, weight), TerrainGenerator.MIN_HEIGHT, TerrainGenerator.MAX_HEIGHT)
+
+
+func _refresh_slot_mesh(slot: ChunkSlot) -> void:
+	if slot.instance == null:
+		return
+	slot.instance.mesh = _build_chunk_mesh(slot.x, slot.z)
+
+
+func get_base_height_at(world_x: float, world_z: float) -> float:
+	if base_heights.is_empty():
+		return 0.0
+	var row := map_width + 1
+	var gx := clampf(world_x + float(map_width) * 0.5, 0.0, float(map_width))
+	var gz := clampf(world_z + float(map_height) * 0.5, 0.0, float(map_height))
+	var x0 := int(gx)
+	var z0 := int(gz)
+	var x1 := mini(x0 + 1, map_width)
+	var z1 := mini(z0 + 1, map_height)
+	var tx := gx - x0
+	var tz := gz - z0
+	return lerpf(lerpf(base_heights[z0 * row + x0], base_heights[z0 * row + x1], tx),
+		lerpf(base_heights[z1 * row + x0], base_heights[z1 * row + x1], tx), tz)
 
 
 func get_map_size() -> Vector2i:

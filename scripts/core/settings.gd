@@ -11,6 +11,7 @@ const MAX_MAP_SIZE := 256
 var master_volume := 0.8
 var fullscreen := false
 var map_size := DEFAULT_MAP_SIZE
+var map_seed := 0
 
 
 func _ready() -> void:
@@ -25,6 +26,7 @@ func load_settings() -> void:
 		master_volume = clampf(float(config.get_value("audio", "master_volume", master_volume)), 0.0, 1.0)
 		fullscreen = bool(config.get_value("video", "fullscreen", fullscreen))
 		map_size = clampi(int(config.get_value("game", "map_size", map_size)), MIN_MAP_SIZE, MAX_MAP_SIZE)
+		map_seed = int(config.get_value("game", "map_seed", map_seed))
 	if OS.has_feature("web"):
 		# The browser owns fullscreen on the web build.
 		fullscreen = false
@@ -35,6 +37,7 @@ func save_settings() -> void:
 	config.set_value("audio", "master_volume", master_volume)
 	config.set_value("video", "fullscreen", fullscreen)
 	config.set_value("game", "map_size", map_size)
+	config.set_value("game", "map_seed", map_seed)
 	config.save(SAVE_PATH)
 
 
@@ -57,6 +60,14 @@ func set_fullscreen(value: bool) -> void:
 ## water and chunks.
 func set_map_size(value: int) -> void:
 	map_size = clampi(value, MIN_MAP_SIZE, MAX_MAP_SIZE)
+	save_settings()
+	changed.emit()
+
+
+## The city keeps its seed between sessions, so a saved road network can be
+## loaded again. New Map replaces it with a new random seed.
+func set_map_seed(value: int) -> void:
+	map_seed = maxi(value, 0)
 	save_settings()
 	changed.emit()
 

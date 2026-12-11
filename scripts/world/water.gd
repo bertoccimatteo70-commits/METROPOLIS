@@ -15,6 +15,14 @@ func _ready() -> void:
 
 
 ## Called by the city scene when a generated map is ready.
+## Road grading changes the terrain under the water shader. Swapping the
+## texture keeps shallow water and foam aligned without rebuilding the plane.
+func set_height_texture(heightmap: Texture2D) -> void:
+	if _material == null or heightmap == null:
+		return
+	_material.set_shader_parameter("height_texture", heightmap)
+
+
 func configure(width: int, height: int, level: float, heightmap: Texture2D) -> void:
 	if _material == null:
 		var material_plane := mesh as PlaneMesh
