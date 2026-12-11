@@ -48,7 +48,7 @@ func _ready() -> void:
 	else:
 		_fullscreen_note.hide()
 
-	_version_label.text = "v%s · DAY 3 · ROAD NETWORK" % str(ProjectSettings.get_setting("application/config/version", "0.3.0"))
+	_version_label.text = "v%s · DAY 4 · BUILDINGS" % str(ProjectSettings.get_setting("application/config/version", "0.4.0"))
 	_apply_responsive_layout()
 	get_viewport().size_changed.connect(_apply_responsive_layout)
 	_new_city.grab_focus()

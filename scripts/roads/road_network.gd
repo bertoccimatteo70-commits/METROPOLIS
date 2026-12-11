@@ -545,46 +545,132 @@ func to_dict() -> Dictionary:
 	return {"version": 1, "nodes": node_list, "edges": edge_list}
 
 
-func from_dict(data: Dictionary) -> bool:
-	clear()
-	var node_list = data.get("nodes", [])
-	var edge_list = data.get("edges", [])
+## Returns an empty string for a valid network dictionary. Any malformed or
+## incomplete entry returns a reason; nothing is skipped or repaired.
+static func validate_dict(data: Variant) -> String:
+	if not data is Dictionary:
+		return "network is not an object"
+	if not _is_integral(data.get("version")) or int(data.get("version")) != 1:
+		return "network version is not supported"
+	var node_list = data.get("nodes")
+	var edge_list = data.get("edges")
 	if not node_list is Array or not edge_list is Array:
-		return false
+		return "network nodes or edges are missing"
+	var node_ids: Dictionary = {}
 	for entry in node_list:
 		if not entry is Dictionary:
-			continue
-		var id := int(entry.get("id", -1))
-		if id <= 0:
-			continue
-		var position := Vector2(float(entry.get("x", 0.0)), float(entry.get("z", 0.0)))
-		_add_node_with_id(id, position, float(entry.get("height", 0.0)), bool(entry.get("roundabout", false)))
-	var ports: Array = []
-	for entry in node_list:
-		if not entry is Dictionary:
-			continue
-		var node_id := int(entry.get("id", -1))
-		var port_data = entry.get("ports", {})
-		if port_data is Dictionary:
-			for edge_key in port_data:
-				ports.append({"node": node_id, "edge": int(str(edge_key)), "angle": float(port_data[edge_key])})
+			return "node entry is not an object"
+		if not _is_integral(entry.get("id")) or int(entry.get("id")) <= 0:
+			return "node id is invalid"
+		var node_id := int(entry.get("id"))
+		if node_ids.has(node_id):
+			return "duplicate node id %d" % node_id
+		if not _is_number(entry.get("x")) or not _is_number(entry.get("z")) or not _is_number(entry.get("height")):
+			return "node %d has invalid coordinates" % node_id
+		if not entry.get("roundabout") is bool:
+			return "node %d has no roundabout flag" % node_id
+		var ports = entry.get("ports", {})
+		if not ports is Dictionary:
+			return "node %d ports are invalid" % node_id
+		if not bool(entry.get("roundabout")) and not ports.is_empty():
+			return "node %d has ports but is not a roundabout" % node_id
+		for key in ports:
+			if not key is String or not String(key).is_valid_int():
+				return "node %d has an invalid port key" % node_id
+			if int(String(key)) <= 0 or not _is_number(ports[key]):
+				return "node %d has an invalid port" % node_id
+		node_ids[node_id] = true
+	var edge_ids: Dictionary = {}
+	var connected_nodes: Dictionary = {}
 	for entry in edge_list:
 		if not entry is Dictionary:
-			continue
-		var id := int(entry.get("id", -1))
-		var a := int(entry.get("a", -1))
-		var b := int(entry.get("b", -1))
-		if id <= 0 or not nodes.has(a) or not nodes.has(b):
-			continue
-		var control := Vector2(float(entry.get("cx", 0.0)), float(entry.get("cz", 0.0)))
-		_add_edge_with_id(id, a, b, int(entry.get("class", 0)), control)
-	for port in ports:
-		var node: NodeData = nodes.get(int(port["node"]))
-		var edge: EdgeData = edges.get(int(port["edge"]))
-		if node == null or edge == null or not node.roundabout:
-			continue
-		node.ports[edge.id] = float(port["angle"])
+			return "edge entry is not an object"
+		if not _is_integral(entry.get("id")) or int(entry.get("id")) <= 0:
+			return "edge id is invalid"
+		var edge_id := int(entry.get("id"))
+		if edge_ids.has(edge_id):
+			return "duplicate edge id %d" % edge_id
+		if not _is_integral(entry.get("a")) or not _is_integral(entry.get("b")):
+			return "edge %d endpoints are invalid" % edge_id
+		var a := int(entry.get("a"))
+		var b := int(entry.get("b"))
+		if not node_ids.has(a) or not node_ids.has(b):
+			return "edge %d references a missing node" % edge_id
+		if a == b:
+			return "edge %d connects a node to itself" % edge_id
+		if not _is_integral(entry.get("class")) or int(entry.get("class")) < 0 or int(entry.get("class")) >= CLASS_NAMES.size():
+			return "edge %d has an invalid class" % edge_id
+		if not _is_number(entry.get("cx")) or not _is_number(entry.get("cz")):
+			return "edge %d control point is invalid" % edge_id
+		edge_ids[edge_id] = true
+		connected_nodes[a] = true
+		connected_nodes[b] = true
+	for entry in node_list:
+		var node_id := int(entry.get("id"))
+		if not connected_nodes.has(node_id) and not bool(entry.get("roundabout")):
+			return "node %d is not connected to any road" % node_id
+	for entry in node_list:
+		var node_id := int(entry.get("id"))
+		var roundabout := bool(entry.get("roundabout"))
+		var ports: Dictionary = entry.get("ports", {})
+		var used_ports: Dictionary = {}
+		for key in ports:
+			var edge_id := int(String(key))
+			if not edge_ids.has(edge_id):
+				return "node %d port references a missing edge" % node_id
+			var touches := false
+			for edge_entry in edge_list:
+				if int(edge_entry.get("id")) == edge_id:
+					touches = int(edge_entry.get("a")) == node_id or int(edge_entry.get("b")) == node_id
+					break
+			if not touches:
+				return "node %d port references an unrelated edge" % node_id
+			used_ports[edge_id] = true
+		if roundabout:
+			for edge_entry in edge_list:
+				var edge_id := int(edge_entry.get("id"))
+				if (int(edge_entry.get("a")) == node_id or int(edge_entry.get("b")) == node_id) and not used_ports.has(edge_id):
+					return "roundabout %d has an edge without a port" % node_id
+	return ""
+
+
+static func _is_number(value: Variant) -> bool:
+	if not (value is int or value is float):
+		return false
+	return is_finite(float(value))
+
+
+static func _is_integral(value: Variant) -> bool:
+	if not (value is int or value is float):
+		return false
+	var number := float(value)
+	return is_finite(number) and is_equal_approx(number, roundf(number))
+
+
+func from_dict(data: Dictionary) -> bool:
+	clear()
+	if validate_dict(data) != "":
+		return false
+	var node_list: Array = data["nodes"]
+	var edge_list: Array = data["edges"]
+	var port_map: Dictionary = {}
+	for entry in node_list:
+		var node_id := int(entry["id"])
+		_add_node_with_id(node_id, Vector2(float(entry["x"]), float(entry["z"])), float(entry["height"]), bool(entry["roundabout"]))
+		var ports: Dictionary = entry.get("ports", {})
+		for key in ports:
+			if not port_map.has(node_id):
+				port_map[node_id] = {}
+			port_map[node_id][int(String(key))] = float(ports[key])
+	for entry in edge_list:
+		var edge_id := int(entry["id"])
+		var a := int(entry["a"])
+		var b := int(entry["b"])
+		var port_a := float(port_map.get(a, {}).get(edge_id, PORT_NONE))
+		var port_b := float(port_map.get(b, {}).get(edge_id, PORT_NONE))
+		if _add_edge_with_id(edge_id, a, b, int(entry["class"]), Vector2(float(entry["cx"]), float(entry["cz"])), port_a, port_b) == null:
+			clear()
+			return false
 	for edge_id in edges:
 		_rebuild_edge(edges[edge_id])
-	remove_orphans()
 	return true

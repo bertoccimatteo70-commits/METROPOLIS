@@ -30,9 +30,9 @@
 <main id="top">
   <section class="hero wrap">
     <div class="hero-copy">
-      <p class="eyebrow"><span class="status-dot"></span>GODOT 4 · ROAD NETWORK · BUILD 0.3.0</p>
+      <p class="eyebrow"><span class="status-dot"></span>GODOT 4 · BUILDINGS · BUILD 0.4.0</p>
       <h1>Your city starts<br />with one block.</h1>
-      <p class="lede">METROPOLIS is an isometric city builder. Choose a map from 48 × 48 to 256 × 256, lay out straight roads, curves, junctions and roundabouts, and watch the terrain adapt in your browser.</p>
+      <p class="lede">METROPOLIS is an isometric city builder. Choose a map from 48 × 48 to 256 × 256, lay out straight roads, curves, junctions and roundabouts, then place houses, shops, factories and public buildings on the graded ground.</p>
       <div class="cta">
         <a class="btn primary" href="#play" data-launch>Play now</a>
         <a class="btn" href="https://github.com/bertoccimatteo70-commits/METROPOLIS" target="_blank" rel="noopener">View source</a>
@@ -140,13 +140,13 @@
   <section id="play" class="section wrap">
     <div class="section-head">
       <p class="eyebrow">PLAYABLE BUILD</p>
-      <h2>The road network</h2>
-      <p>Every map comes from a seed. Choose the map size, then build straight roads, curves, T-junctions, four-way intersections and roundabouts. The HUD shows cost, length and why a placement is blocked. New roads grade the terrain and connect to their neighbours.</p>
+      <h2>Roads and buildings</h2>
+      <p>Every map comes from a seed. Choose the map size, then build straight roads, curves, T-junctions, four-way intersections and roundabouts. Switch to the buildings tab for twelve types across four categories. The HUD shows cost, dimensions and why a placement is blocked. Roads and foundations grade the terrain; entrances must face a connected road.</p>
     </div>
     <div class="game-shell">
       <div class="game-bar">
         <span class="dot"></span>
-        <span class="game-title">METROPOLIS — v0.3.0</span>
+        <span class="game-title">METROPOLIS — v0.4.0</span>
         <div class="game-actions">
           <button type="button" id="fullscreenBtn">Full screen</button>
           <a href="game/index.html" target="_blank" rel="noopener">Open in tab ↗</a>
@@ -160,14 +160,14 @@
         </div>
       </div>
     </div>
-    <p class="controls-note">Desktop: drag or WASD to pan, scroll or + and − to zoom. Road tools: 1 straight, 2 curve, 3 roundabout, 4 demolish; click a start, then an endpoint. Touch: tap to place, one finger to pan, two fingers to pinch. Esc cancels a placement or opens the menu.</p>
+    <p class="controls-note">Desktop: drag or WASD to pan, scroll or + and − to zoom. Road tools: 1 straight, 2 curve, 3 roundabout, 4 demolish. Buildings: B place, R rotate, X select, Delete demolish. Touch: tap to place, one finger to pan, two fingers to pinch. Esc cancels a placement or opens the menu.</p>
   </section>
 
   <section id="about" class="section wrap">
     <div class="section-head">
-      <p class="eyebrow">THE NETWORK</p>
+      <p class="eyebrow">THE CITY</p>
       <h2>Built to grow</h2>
-      <p>Day 3 adds a real road network on top of the streamed terrain: nodes, edges, automatic junctions, demolition and save/load.</p>
+      <p>Day 4 adds a real building system on top of the road network: twelve architectural styles, terrain-adapted foundations, road access and one city save.</p>
     </div>
     <div class="cards">
       <article class="card">
@@ -177,13 +177,18 @@
       </article>
       <article class="card">
         <p class="card-num">02</p>
-        <h3>Terrain-aware</h3>
-        <p>Each road grades the ground under it, adds curbs and sidewalks, and streams its mesh in 16 m tiles with the terrain chunks.</p>
+        <h3>Twelve buildings</h3>
+        <p>Houses, apartments, shops, offices, a factory, a warehouse, a workshop, a school, a hospital and a town hall. Each has its own footprint, height, roof, windows and entrance.</p>
       </article>
       <article class="card">
         <p class="card-num">03</p>
+        <h3>Terrain-aware</h3>
+        <p>Roads and building pads grade the ground together. Foundations follow the slope, entrances face the road, and meshes stream in 16 m tiles with the terrain chunks.</p>
+      </article>
+      <article class="card">
+        <p class="card-num">04</p>
         <h3>Isometric, everywhere</h3>
-        <p>The same isometric camera pans and zooms with mouse, keyboard and touch. One Godot project ships to Web and Android.</p>
+        <p>The same isometric camera pans and zooms with mouse, keyboard and touch. One Godot project ships to Web and Android, with the same save file.</p>
       </article>
     </div>
   </section>
@@ -191,7 +196,7 @@
 
 <footer>
   <div class="wrap footer-inner">
-    <span>METROPOLIS · Day 3 · road network · <span id="year">2026</span></span>
+    <span>METROPOLIS · Day 4 · buildings · <span id="year">2026</span></span>
     <a href="https://github.com/bertoccimatteo70-commits/METROPOLIS" target="_blank" rel="noopener">github.com/bertoccimatteo70-commits/METROPOLIS</a>
   </div>
 </footer>

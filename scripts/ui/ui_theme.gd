@@ -62,6 +62,14 @@ static func build() -> Theme:
 	theme.set_color("font_pressed_color", "CheckButton", TEXT)
 	theme.set_color("font_hover_color", "CheckButton", TEXT)
 	theme.set_font_size("font_size", "CheckButton", 18)
+
+	# SpinBox input (map size) uses the same panel language as the buttons.
+	theme.set_stylebox("normal", "LineEdit", _box(PANEL_RAISED, 8, Color(1, 1, 1, 0.08), 1))
+	theme.set_stylebox("focus", "LineEdit", _focus_box(8))
+	theme.set_stylebox("read_only", "LineEdit", _box(PANEL, 8, Color(1, 1, 1, 0.04), 1))
+	theme.set_color("font_color", "LineEdit", TEXT)
+	theme.set_color("font_placeholder_color", "LineEdit", MUTED)
+	theme.set_font_size("font_size", "LineEdit", 16)
 	return theme
 
 

@@ -112,6 +112,39 @@ custom_minimum_size = Vector2(0, 18)
 layout_mode = 2
 mouse_filter = 2
 
+[node name="MapRow" type="HBoxContainer" parent="Margin/Layout/Content"]
+layout_mode = 2
+theme_override_constants/separation = 12
+mouse_filter = 2
+
+[node name="MapSizeLabel" type="Label" parent="Margin/Layout/Content/MapRow"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.352941, 0.407843, 0.47451, 1)
+theme_override_font_sizes/font_size = 12
+text = "MAP SIZE"
+vertical_alignment = 1
+
+[node name="MapSizeSpin" type="SpinBox" parent="Margin/Layout/Content/MapRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(112, 40)
+layout_mode = 2
+min_value = 48.0
+max_value = 256.0
+step = 1.0
+value = 64.0
+select_all_on_focus = true
+update_on_text_changed = true
+tooltip_text = "Map: 64 × 64 cells. Larger maps stream chunks as you pan."
+
+[node name="MapSizeValue" type="Label" parent="Margin/Layout/Content/MapRow"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.576471, 0.639216, 0.721569, 1)
+theme_override_font_sizes/font_size = 12
+text = "× 64"
+vertical_alignment = 1
+
 [node name="ButtonRow" type="HBoxContainer" parent="Margin/Layout/Content"]
 layout_mode = 2
 mouse_filter = 2
@@ -155,7 +188,7 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_color = Color(0.298039, 0.34902, 0.407843, 1)
 theme_override_font_sizes/font_size = 12
-text = "v0.2.0 · DAY 2 · PROCEDURAL MAP"
+text = "v0.2.1 · DAY 2 · PROCEDURAL MAP"
 
 [node name="Spacer" type="Control" parent="Margin/Layout"]
 layout_mode = 2
@@ -171,6 +204,7 @@ mouse_filter = 2
 alignment = 2
 
 [node name="Grid" type="Label" parent="Margin/Layout/Stats"]
+unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_color = Color(0.352941, 0.407843, 0.47451, 1)
 theme_override_font_sizes/font_size = 12
@@ -195,7 +229,7 @@ horizontal_alignment = 2
 layout_mode = 2
 theme_override_colors/font_color = Color(0.262745, 0.85098, 0.690196, 0.8)
 theme_override_font_sizes/font_size = 12
-text = "BUILD   0.2.0 · DAY 2"
+text = "BUILD   0.2.1 · DAY 2"
 horizontal_alignment = 2
 
 [node name="SettingsOverlay" type="Control" parent="."]

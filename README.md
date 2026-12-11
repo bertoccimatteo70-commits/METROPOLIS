@@ -1,161 +1,144 @@
 # METROPOLIS
 
-**Play in the browser:** <https://bertoccimatteo70-commits.github.io/METROPOLIS/>
+Isometric 3D city builder made with Godot 4.7.2 (GDScript, GL Compatibility).
+This repository is the Day 1 + Day 2 + Day 3 + Day 4 build: procedural maps,
+streamed chunks, a road network and a building construction system.
 
-Isometric 3D city builder. This repository is the Day 1 + Day 2 + Day 3 build:
-a Godot 4.7.2 project with seeded procedural terrain, selectable maps from
-48 × 48 to 256 × 256 cells, camera-driven chunk streaming, a fixed isometric
-camera, a main menu, a complete road construction system, a Web build and a
-GitHub Actions Android debug APK.
+Play in the browser through GitHub Pages, or build the same project for Android.
 
-## Road network
+## Day 4: buildings
 
-Day 3 adds a real road network on top of the streamed terrain.
+- **Four categories, twelve types.** Residential: cottage, townhouse, apartment
+  block. Commercial: corner shop, office tower, retail hall. Industrial:
+  factory, warehouse, workshop. Public: school, hospital, town hall.
+- **Distinct 3D models.** Every type has its own dimensions, height, floors,
+  palette and generated architecture: gable and flat roofs, sawtooth factory
+  roof, parapets, balconies, shop awnings, roller doors, chimneys, silos,
+  helipad, clock tower, columns, window rows, doors, canopies and trim.
+  No placeholder boxes and no color-only variants.
+- **Placement.** Pick a type in the buildings tab. A real translucent model
+  preview follows the cursor, with a road-access line. Rotate in 90° steps,
+  click to build, Cancel or Esc to stop. The plan is validated before it is
+  committed.
+- **Rules.** Footprints use their real dimensions. Buildings reject water,
+  map edges, rough ground, deep foundations, other buildings, road corridors
+  and plots without a road in front of the entrance. Access is checked from the
+  entrance point, not the center.
+- **Foundations.** A building pad is graded into the terrain in the same pass as
+  the road grading. The pad height is the high point of the footprint and the
+  foundation reaches down to the low point, capped at 4 m.
+- **Selection and demolition.** Select shows a footprint/height selection cage.
+  Demolish removes the building, regrades its pad, refreshes props and keeps the
+  road network. Access is recalculated after every road or building change; a
+  building can lose access without disappearing.
+- **Save/load.** One city save stores the seed, map size, road network and every
+  building's id, type, position, rotation, dimensions, pad height and
+  foundation depth.
 
-- **Road types:** straight roads, curved roads, T-junctions, four-way
-  intersections and roundabouts. Roads snap to existing nodes and edges, split
-  edges and create junctions automatically. Crossing roads split both roads at
-  the crossing point.
-- **Placement:** the road dock selects a tool and a road class (Street 6 m or
-  Avenue 9 m asphalt). A placement preview, cost, length and a valid/invalid
-  reason appear before confirmation. Water, steep slopes, overlaps, short stubs
-  and occupied roundabout ports are rejected.
-- **Demolition:** the demolish tool removes a road edge or a whole roundabout
-  and updates the neighbouring junctions.
-- **Geometry:** asphalt, sidewalks, curbs, lane markings, junction pads, corner
-  sidewalks, roundabout rings and islands are generated as real 3D meshes. The
-  terrain is graded under the road; the road sits 5.5 cm above the graded
-  surface with skirts that close the curb gaps. No flat placeholder planes.
-- **Architecture:** `RoadNetwork` stores nodes, edges, ports and classes;
-  `RoadGeometry` builds the meshes; `RoadRenderer` streams 16 m mesh tiles with
-  the terrain chunks; `RoadSystem` plans, validates, commits, grades the
-  terrain, saves and loads. Only a network change rebuilds the road tiles.
-- **Save/load:** `user://road_network.json` stores the seed, map size and
-  network. Loading a save from another map regenerates that map first.
-- **Future systems:** the node/edge/port data is ready for buildings, zoning,
-  traffic and services. Day 3 does not add those systems.
+## Roads (Day 3, validated)
 
-## Procedural map
-
-Every map is generated from a seed. The island has an irregular coastline,
-basins and lakes, plains, hills, sandy beaches and water. A new seed gives a
-different map with natural height transitions.
-
-- `TerrainGenerator` is pure data. It builds a height grid with a rounded-square
-  falloff, seed-driven coast variation and six `FastNoiseLite` layers (hills,
-  detail, ridges, domain warp, coast detail, basins).
-- You choose the map size in the main menu. Every whole size from 48 to 256 is
-  allowed, and the setting is saved between sessions.
-- `CityTerrain` streams terrain chunks around the camera. The camera radius sets
-  the load set, with hysteresis so chunks do not flicker at the edge. Distant
-  chunks unload. The HUD shows the loaded and total chunk counts.
-- Each chunk is one `ArrayMesh` with vertex colours, baked ambient occlusion,
-  UVs, tangents and a procedural normal map. Meshes are built over several
-  frames, so generation does not freeze the game.
-- A height texture drives real shallow water, depth colour and a moving foam
-  edge in the water shader.
-- Trees, rocks, bushes and reeds use `MultiMesh` instances on the terrain
-  surface. They avoid water and steep slopes, and density adapts to map area.
-  Road cells are masked out of the prop groups.
-
-The terrain, water, props and roads use the GL Compatibility renderer, so the
-same project runs on Web and Android. No downloaded textures or paid addons are
-used.
+- Straight roads, curves, T-junctions, four-way intersections and roundabouts.
+- Automatic connection and edge splitting, terrain grading, curbs, sidewalks,
+  lane markings, previews, cost and length readout.
+- Mouse, keyboard and touch construction. Demolition of edges and whole
+  roundabouts.
+- Strict save validation: a malformed JSON document, unknown version, bad
+  node/edge, duplicate ids, invalid building entries, overlapping saved
+  buildings or out-of-map data rejects the whole file. No entry is skipped and
+  no partial city is applied. Existing roads-only saves (version 1 and the
+  Day 3 version 2 file without a buildings key) still load.
 
 ## Controls
 
-- Pan: mouse drag, one-finger drag, WASD / arrow keys
-- Zoom: mouse wheel, trackpad pinch, two-finger pinch, `+` / `-`
-- Reset the view: `Home`
-- Road tools: `1` straight, `2` curve, `3` roundabout, `4` demolish, `0` off
-- Place a road: click a start, then an endpoint. For a curve, click the end,
-  move to the bend, then click to build. A roundabout places with one click.
-- Cancel a placement: right-click or `Esc`
-- Save / load roads: the **Save** and **Load** buttons in the road dock
-- New map: **New Map** in the HUD
-- Menu: `Esc` or the Menu button
+| Action | Mouse / keyboard | Touch |
+| --- | --- | --- |
+| Pan | Drag, WASD | One-finger drag |
+| Zoom | Wheel, + / − | Pinch |
+| Road tools | 1 straight, 2 curve, 3 roundabout, 4 demolish | Dock buttons |
+| Road confirm | Click start, then endpoint | Tap start, tap endpoint |
+| Building placement | B, or pick a type | Buildings tab, pick a type |
+| Rotate | R | Rotate button |
+| Select / demolish | X, Delete | Select / Demolish buttons |
+| Cancel | Esc or right click | Cancel / Esc |
+| Save / load | Save City / Load City | Save City / Load City |
 
-## Run locally
+The dock has ROADS and BUILDINGS tabs. On narrow screens the margins, dock width
+and font sizes adapt.
 
-```bash
-godot --path .
+## Architecture
+
+- `scripts/core/settings.gd`: map size, seed and audio settings.
+- `scripts/world/terrain.gd`: pure height generation plus streamed chunk meshes;
+  accepts road and rectangular building-pad grading strokes.
+- `scripts/roads/road_network.gd`: nodes, edges, classes, ports, junction
+  classification, access queries and strict `validate_dict`.
+- `scripts/roads/road_geometry.gd`, `road_renderer.gd`: road meshes in 16 m
+  tiles, shared materials, previews.
+- `scripts/roads/road_system.gd`: planning, validation, grading, save/load,
+  input and the optional city hooks.
+- `scripts/buildings/building_catalog.gd`: the twelve definitions.
+- `scripts/buildings/building_network.gd`: instances, footprint math, OBB
+  overlap, road clearance, access and strict save parsing.
+- `scripts/buildings/building_geometry.gd`: per-style generated geometry,
+  merged surfaces, preview, selection and access line.
+- `scripts/buildings/building_renderer.gd`: one mesh per tile with up to five
+  surfaces and five shared vertex-color materials.
+- `scripts/buildings/building_system.gd`: planning, validation, pads, access,
+  construction, demolition, selection and save hooks.
+- `scripts/world/city.gd`: wires terrain, roads, buildings, props and the HUD;
+  arbitrates road/building tools and owns the shared grading pass.
+
+The systems are separate: definitions, instances, validation, geometry,
+rendering and interaction do not depend on each other's scene nodes.
+
+## Save format
+
+`user://road_network.json`
+
+```json
+{
+  "version": 2,
+  "seed": 424242,
+  "width": 96,
+  "height": 96,
+  "network": {"version": 1, "nodes": [], "edges": []},
+  "buildings": [
+    {"id": 1, "type": "cottage", "x": 4.5, "z": -17.0,
+     "rotation": 90, "width": 8.0, "depth": 7.0,
+     "height": 2.78, "foundation": 2.45}
+  ],
+  "saved_at": "..."
+}
 ```
+
+`height` is the pad height, not the model height. Saved dimensions must match
+the catalog for the saved type. Loading a save from another seed or size
+regenerates that map first.
 
 ## Tests
 
-The committed headless suite checks seed reproducibility, five-seed variation,
-land and water presence, height continuity, non-square grids, chunk streaming,
-camera bounds and zoom, menu map-size persistence, a 128 × 128 city and HUD
-readouts. It also builds a straight road, a four-way crossing, a curve and a
-roundabout; checks the graded terrain mesh under the road, the mesh indices, the
-junction counts, the short-stub/overlap/water rejection, save/load and the
-keyboard, mouse and touch input paths.
+Headless suite:
 
 ```bash
-godot --headless --path . --import
-godot --headless --path . --script tests/verify.gd
+./tools/Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script tests/verify.gd
 ```
 
-The Web and Android workflows run this suite before they export.
+The suite covers terrain generation, streaming, camera input, menu settings,
+city wiring, all Day 3 road operations, and the Day 4 catalog, geometry, HUD
+tabs, one building per category, rotation, access, invalid placements, road
+blocking, selection, demolition, save/load, corrupted save variants, roads-only
+compatibility, keyboard, mouse and touch. Exit code 0 means every check passed.
 
-## Build the Web version
+Latest measured headless timings on the test machine (not frame rates):
+2,000 cached placement plans took about 5–6 ms; generating the merged untriled
+geometry for four buildings took about 8–14 ms. No FPS claim is made.
 
-Install the Godot 4.7.2 editor and the 4.7.2 export templates, then:
+## Limits
 
-```bash
-godot --headless --path . --import
-godot --headless --path . --export-release "Web" website/game/index.html
-python3 -m http.server 8080 --directory website
-```
-
-Open <http://localhost:8080>. The Web export uses the single-threaded template,
-so it does not need COOP/COEP headers and runs on GitHub Pages.
-
-## Android
-
-`.github/workflows/android.yml` installs JDK 17, the Android SDK and the Godot
-export templates, runs the headless suite and exports a debug APK. The
-downloadable artifact is named `METROPOLIS-android-debug` and contains:
-
-- `METROPOLIS-debug.apk`
-- `SHA256SUMS.txt`
-
-The APK targets arm64-v8a and uses a generated debug keystore. To build locally:
-
-```bash
-godot --headless --path . --export-debug "Android" build/android/METROPOLIS-debug.apk
-```
-
-A JDK 17, Android SDK build-tools and the debug keystore environment variables
-`GODOT_ANDROID_KEYSTORE_DEBUG_PATH`, `GODOT_ANDROID_KEYSTORE_DEBUG_USER` and
-`GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD` are required.
-
-## Known limits
-
-- No physical Android device was available. The APK is exported and the Android
-  workflow runs, but install, touch and pinch were not tested on hardware.
-- The Web build in CI uses a software renderer. Frame timings from that
-  environment are not hardware FPS claims.
-
-## Layout
-
-```
-scenes/          main menu, city and HUD scenes
-scripts/core/    settings storage and scene router (autoloads)
-scripts/ui/      menu, HUD, theme and skyline drawing
-scripts/world/   terrain generator, streaming chunks, water, props, camera rig
-scripts/roads/   road network, geometry, renderer and construction system
-shaders/         menu background, terrain, water, road, sidewalk, preview
-tests/           headless verification suite
-website/         static site, game build target for CI
-.github/         Web deployment and Android APK workflows
-```
-
-## Deployment
-
-`.github/workflows/web.yml` imports the project, runs the headless suite,
-exports the Web build into `website/game/` and deploys `website/` to GitHub Pages
-on every push to `main`.
-
-`.github/workflows/android.yml` builds the debug APK on every push to `main`,
-and can be started manually with **Run workflow**.
+- There is no zoning, population, economy, traffic or vehicle simulation.
+- Building access uses the nearest road point in front of the entrance within
+  9 m. There is no pathfinding.
+- A building can lose road access after demolition; it stays in place and the
+  HUD marks it as having no access.
+- Web and Android use the same GL Compatibility renderer. Android is built as a
+  debug APK by CI; no physical-device performance claim is made.

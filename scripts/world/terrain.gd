@@ -357,8 +357,11 @@ func regrade_from_base(strokes: Array) -> Array[Vector2i]:
 func _apply_grade_stroke(stroke: Dictionary, touched: Dictionary) -> void:
 	var kind := String(stroke.get("kind", "disc"))
 	var blend := maxf(float(stroke.get("blend", 3.0)), 0.0)
-	var half_width: float
-	var bbox: Rect2
+	var half_width := 0.0
+	var bbox := Rect2()
+	var rect_half := Vector2.ZERO
+	var rect_cos := 1.0
+	var rect_sin := 0.0
 	if kind == "path":
 		var points: PackedVector2Array = stroke.get("points", PackedVector2Array())
 		if points.size() < 2:
@@ -370,11 +373,22 @@ func _apply_grade_stroke(stroke: Dictionary, touched: Dictionary) -> void:
 			minimum = Vector2(minf(minimum.x, point.x), minf(minimum.y, point.y))
 			maximum = Vector2(maxf(maximum.x, point.x), maxf(maximum.y, point.y))
 		bbox = Rect2(minimum, maximum - minimum)
+	elif kind == "rect":
+		rect_half = Vector2(maxf(float(stroke.get("half_w", 4.0)), 0.1), maxf(float(stroke.get("half_d", 4.0)), 0.1))
+		var rotation := float(stroke.get("rotation", 0.0))
+		rect_cos = cos(rotation)
+		rect_sin = sin(rotation)
+		var center: Vector2 = stroke.get("center", Vector2.ZERO)
+		var extent := Vector2(
+			absf(rect_cos) * rect_half.x + absf(rect_sin) * rect_half.y,
+			absf(rect_sin) * rect_half.x + absf(rect_cos) * rect_half.y
+		)
+		bbox = Rect2(center - extent, extent * 2.0)
 	else:
 		half_width = maxf(float(stroke.get("radius", 4.0)), 0.1)
 		var center: Vector2 = stroke.get("center", Vector2.ZERO)
 		bbox = Rect2(center - Vector2(half_width, half_width), Vector2(half_width, half_width) * 2.0)
-	var pad := half_width + blend
+	var pad := blend if kind == "rect" else half_width + blend
 	var padded := bbox.grow(pad)
 	var half_map := Vector2(float(map_width), float(map_height)) * 0.5
 	var gx_min := clampi(floori(padded.position.x + half_map.x), 0, map_width)
@@ -400,6 +414,7 @@ func _apply_grade_stroke(stroke: Dictionary, touched: Dictionary) -> void:
 			var point := Vector2(world_x, world_z)
 			var distance := INF
 			var target := 0.0
+			var weight := 0.0
 			if kind == "path":
 				var points: PackedVector2Array = stroke["points"]
 				var heights: PackedFloat32Array = stroke["heights"]
@@ -415,13 +430,25 @@ func _apply_grade_stroke(stroke: Dictionary, touched: Dictionary) -> void:
 						if segment.length_squared() > 0.000001:
 							u = (closest - a).dot(segment) / segment.length_squared()
 						target = lerpf(heights[i], heights[mini(i + 1, heights.size() - 1)], clampf(u, 0.0, 1.0))
+				if distance >= half_width + blend:
+					continue
+				weight = 1.0 if distance <= half_width else 1.0 - smoothstep(half_width, half_width + blend, distance)
+			elif kind == "rect":
+				var center: Vector2 = stroke["center"]
+				var offset := point - center
+				var local := Vector2(offset.x * rect_cos + offset.y * rect_sin, -offset.x * rect_sin + offset.y * rect_cos)
+				distance = maxf(absf(local.x) - rect_half.x, absf(local.y) - rect_half.y)
+				target = float(stroke.get("height", 0.0))
+				if distance >= blend:
+					continue
+				weight = 1.0 if distance <= 0.0 else 1.0 - smoothstep(0.0, blend, distance)
 			else:
 				var center: Vector2 = stroke["center"]
 				target = float(stroke.get("height", 0.0))
 				distance = point.distance_to(center)
-			if distance >= half_width + blend:
-				continue
-			var weight := 1.0 if distance <= half_width else 1.0 - smoothstep(half_width, half_width + blend, distance)
+				if distance >= half_width + blend:
+					continue
+				weight = 1.0 if distance <= half_width else 1.0 - smoothstep(half_width, half_width + blend, distance)
 			if weight <= 0.0001:
 				continue
 			var index := gz * row + gx

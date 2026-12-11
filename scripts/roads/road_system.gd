@@ -19,7 +19,8 @@ enum Tool { NONE, STRAIGHT, CURVE, ROUNDABOUT, DEMOLISH }
 enum Stage { IDLE, WAIT_END, WAIT_BEND }
 
 const SAVE_PATH := "user://road_network.json"
-const SAVE_VERSION := 1
+const SAVE_VERSION := 2
+const MIN_SAVE_VERSION := 1
 const MAX_GRADE := 0.19
 const MAX_TERRAIN_DELTA := 4.0
 const WATER_MARGIN := 0.22
@@ -58,6 +59,17 @@ var _touch_start := Vector2.ZERO
 var _touch_moved := false
 var _touch_multi := false
 
+## Optional city hooks. Roads work alone in unit tests; the city scene wires
+## these callables so road edits include building pads and city saves include
+## buildings without coupling the two data models.
+var grading_extra_provider: Callable
+var building_road_check: Callable
+var city_save_provider: Callable
+var city_save_validator: Callable
+var city_save_applier: Callable
+var city_save_clearer: Callable
+var ui_block_check: Callable
+
 
 func _ready() -> void:
 	_renderer = RoadRenderer.new()
@@ -91,22 +103,24 @@ func on_map_ready(seed_value: int, width: int, height: int) -> void:
 	_map_ready = true
 	_renderer.setup(_terrain)
 	_renderer.set_layer_visible(true)
+	var loaded := false
 	if not _pending_load.is_empty():
 		var data := _pending_load
 		_pending_load = {}
 		if _load_data_matches(data):
-			_network_from_data(data)
+			loaded = _network_from_data(data)
 		else:
-			network.clear()
 			toast_requested.emit("SAVE BELONGS TO ANOTHER MAP")
-	else:
+	if not loaded:
+		if city_save_clearer.is_valid():
+			city_save_clearer.call()
 		network.clear()
-	_version += 1
-	_apply_terrain_grading()
-	_renderer.set_network(network)
-	_apply_props_mask()
-	update_visibility()
-	_emit_stats()
+		_version += 1
+		_apply_terrain_grading()
+		_renderer.set_network(network)
+		_apply_props_mask()
+		update_visibility()
+		_emit_stats()
 	_emit_placement()
 
 
@@ -320,6 +334,8 @@ func plan_roundabout(world: Vector2) -> Dictionary:
 			return _invalid("ROUNDABOUT IS IN WATER")
 	if high - low > MAX_TERRAIN_DELTA:
 		return _invalid("GROUND IS TOO ROUGH FOR A ROUNDABOUT")
+	if building_road_check.is_valid() and bool(building_road_check.call(point, outer + 0.4)):
+		return _invalid("ROUNDABOUT WOULD HIT A BUILDING")
 	var work := network.duplicate_network()
 	for node_id in work.nodes:
 		var node: RoadNetwork.NodeData = work.nodes[node_id]
@@ -460,22 +476,39 @@ func save_network() -> bool:
 	if not _map_ready:
 		toast_requested.emit("MAP IS NOT READY")
 		return false
-	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
-	if file == null:
-		toast_requested.emit("COULD NOT WRITE THE ROAD SAVE")
-		return false
+	var buildings: Array = []
+	if city_save_provider.is_valid():
+		var provided = city_save_provider.call()
+		if not provided is Array:
+			toast_requested.emit("THE BUILDING SAVE DATA IS INVALID")
+			return false
+		buildings = provided
 	var data := {
 		"version": SAVE_VERSION,
 		"seed": _seed,
 		"width": _map_width,
 		"height": _map_height,
 		"network": network.to_dict(),
+		"buildings": buildings,
 		"saved_at": Time.get_datetime_string_from_system(true),
 	}
+	if city_save_validator.is_valid():
+		var error := String(city_save_validator.call(data, network, _map_width, _map_height))
+		if error != "":
+			toast_requested.emit("SAVE REJECTED · " + error.to_upper())
+			return false
+	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if file == null:
+		toast_requested.emit("COULD NOT WRITE THE CITY SAVE")
+		return false
 	file.store_string(JSON.stringify(data, "  "))
 	file.close()
 	var stats := network.network_stats()
-	toast_requested.emit("ROADS SAVED · %d ROADS · %s" % [int(stats["edges"]), _format_cost(int(stats["cost"]))])
+	var road_count := int(stats["edges"])
+	toast_requested.emit("CITY SAVED · %d %s · %d %s" % [
+		road_count, "ROAD" if road_count == 1 else "ROADS",
+		buildings.size(), "BUILDING" if buildings.size() == 1 else "BUILDINGS",
+	])
 	return true
 
 
@@ -484,36 +517,77 @@ func load_network() -> bool:
 		toast_requested.emit("MAP IS NOT READY")
 		return false
 	if not FileAccess.file_exists(SAVE_PATH):
-		toast_requested.emit("NO SAVED ROADS FOUND")
+		toast_requested.emit("NO SAVED CITY FOUND")
 		return false
 	var file := FileAccess.open(SAVE_PATH, FileAccess.READ)
 	if file == null:
-		toast_requested.emit("COULD NOT READ THE ROAD SAVE")
+		toast_requested.emit("COULD NOT READ THE CITY SAVE")
 		return false
 	var text := file.get_as_text()
 	file.close()
-	var parsed = JSON.parse_string(text)
-	if not parsed is Dictionary:
-		toast_requested.emit("THE ROAD SAVE IS CORRUPT")
+	var json := JSON.new()
+	if json.parse(text) != OK:
+		toast_requested.emit("THE CITY SAVE IS CORRUPT")
 		return false
-	if int(parsed.get("version", 0)) != SAVE_VERSION:
-		toast_requested.emit("THE ROAD SAVE HAS AN UNKNOWN VERSION")
+	var parsed = json.data
+	if not parsed is Dictionary:
+		toast_requested.emit("THE CITY SAVE IS CORRUPT")
+		return false
+	if not RoadNetwork._is_integral(parsed.get("version")):
+		toast_requested.emit("THE CITY SAVE HAS AN UNKNOWN VERSION")
+		return false
+	var version := int(parsed.get("version"))
+	if version < MIN_SAVE_VERSION or version > SAVE_VERSION:
+		toast_requested.emit("THE CITY SAVE HAS AN UNKNOWN VERSION")
+		return false
+	var raw_network = parsed.get("network")
+	if not raw_network is Dictionary:
+		toast_requested.emit("THE CITY SAVE IS CORRUPT")
 		return false
 	var check := RoadNetwork.new()
-	if not check.from_dict(parsed.get("network", {})):
-		toast_requested.emit("THE ROAD SAVE IS CORRUPT")
+	if not check.from_dict(raw_network):
+		toast_requested.emit("THE CITY SAVE IS CORRUPT · " + RoadNetwork.validate_dict(raw_network).to_upper())
+		return false
+	var seed_value = parsed.get("seed")
+	var width_value = parsed.get("width")
+	var height_value = parsed.get("height")
+	if not RoadNetwork._is_integral(seed_value) or int(seed_value) <= 0:
+		toast_requested.emit("THE CITY SAVE HAS NO VALID MAP SEED")
+		return false
+	if not RoadNetwork._is_integral(width_value) or not RoadNetwork._is_integral(height_value):
+		toast_requested.emit("THE CITY SAVE HAS NO VALID MAP SIZE")
+		return false
+	var width := int(width_value)
+	var height := int(height_value)
+	if width != height or width < Settings.MIN_MAP_SIZE or width > Settings.MAX_MAP_SIZE:
+		toast_requested.emit("THE CITY SAVE IS INVALID FOR THIS GAME")
+		return false
+	var half := float(width) * 0.5 + 2.0
+	for node_id in check.nodes:
+		var node: RoadNetwork.NodeData = check.nodes[node_id]
+		if absf(node.position.x) > half or absf(node.position.y) > half:
+			toast_requested.emit("THE CITY SAVE DOES NOT MATCH ITS MAP")
+			return false
+	# Older city saves are roads-only. Version 1 never had buildings, and the
+	# Day 3 version 2 format also omitted the key. Both stay loadable; a
+	# buildings value that is present but malformed is still rejected.
+	if version >= 2 and parsed.has("buildings") and not parsed.get("buildings") is Array:
+		toast_requested.emit("THE CITY SAVE IS CORRUPT · BUILDINGS ARE INVALID")
+		return false
+	if version >= 2:
+		if city_save_validator.is_valid():
+			var error := String(city_save_validator.call(parsed, check, width, height))
+			if error != "":
+				toast_requested.emit("SAVE REJECTED · " + error.to_upper())
+				return false
+	elif parsed.has("buildings"):
+		toast_requested.emit("THE CITY SAVE VERSION HAS UNEXPECTED BUILDINGS")
 		return false
 	_pending_load = parsed
 	if _load_data_matches(parsed):
 		return _apply_pending_load()
-	var seed_value := int(parsed.get("seed", 0))
-	var map_size := int(parsed.get("width", 0))
-	if seed_value <= 0 or map_size < Settings.MIN_MAP_SIZE or map_size > Settings.MAX_MAP_SIZE:
-		_pending_load = {}
-		toast_requested.emit("THE ROAD SAVE IS INVALID FOR THIS GAME")
-		return false
 	toast_requested.emit("GENERATING THE SAVED MAP…")
-	map_reload_requested.emit(seed_value, map_size)
+	map_reload_requested.emit(int(seed_value), width)
 	return true
 
 
@@ -530,19 +604,35 @@ func _apply_pending_load() -> bool:
 
 
 func _network_from_data(data: Dictionary) -> bool:
-	var candidate := RoadNetwork.new()
-	if not candidate.from_dict(data.get("network", {})):
-		network = RoadNetwork.new()
-		toast_requested.emit("THE ROAD SAVE IS CORRUPT")
+	var raw_network = data.get("network")
+	if not raw_network is Dictionary:
+		toast_requested.emit("THE CITY SAVE IS CORRUPT")
 		return false
-	var half_width := float(_map_width) * 0.5 + 2.0
-	var half_height := float(_map_height) * 0.5 + 2.0
+	var candidate := RoadNetwork.new()
+	if not candidate.from_dict(raw_network):
+		toast_requested.emit("THE CITY SAVE IS CORRUPT")
+		return false
+	var width := int(data.get("width", _map_width))
+	var height := int(data.get("height", _map_height))
+	var half_width := float(width) * 0.5 + 2.0
+	var half_height := float(height) * 0.5 + 2.0
 	for node_id in candidate.nodes:
 		var node: RoadNetwork.NodeData = candidate.nodes[node_id]
 		if absf(node.position.x) > half_width or absf(node.position.y) > half_height:
-			toast_requested.emit("THE ROAD SAVE DOES NOT MATCH THIS MAP")
+			toast_requested.emit("THE CITY SAVE DOES NOT MATCH THIS MAP")
 			return false
+	if city_save_validator.is_valid():
+		var extra_error := String(city_save_validator.call(data, candidate, width, height))
+		if extra_error != "":
+			toast_requested.emit("SAVE REJECTED · " + extra_error.to_upper())
+			return false
+	var previous_network := network
 	network = candidate
+	if city_save_applier.is_valid():
+		if not bool(city_save_applier.call(data, network, width, height)):
+			network = previous_network
+			toast_requested.emit("THE SAVED BUILDINGS COULD NOT BE LOADED")
+			return false
 	_version += 1
 	cancel_placement()
 	_apply_terrain_grading()
@@ -551,7 +641,8 @@ func _network_from_data(data: Dictionary) -> bool:
 	update_visibility()
 	_emit_stats()
 	var stats := network.network_stats()
-	toast_requested.emit("ROADS LOADED · %d ROADS" % int(stats["edges"]))
+	var road_count := int(stats["edges"])
+	toast_requested.emit("CITY LOADED · %d %s" % [road_count, "ROAD" if road_count == 1 else "ROADS"])
 	return true
 
 
@@ -564,6 +655,10 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventScreenTouch:
 		if event.device == InputEvent.DEVICE_ID_EMULATION:
+			return
+		if ui_block_check.is_valid() and bool(ui_block_check.call(event.position)):
+			_touch_count = 0
+			_touch_moved = true
 			return
 		if event.pressed:
 			if _touch_count == 0:
@@ -581,6 +676,8 @@ func _input(event: InputEvent) -> void:
 				_touch_multi = false
 	elif event is InputEventScreenDrag:
 		if event.device == InputEvent.DEVICE_ID_EMULATION:
+			return
+		if ui_block_check.is_valid() and bool(ui_block_check.call(event.position)):
 			return
 		if _touch_start.distance_to(event.position) > 14.0:
 			_touch_moved = true
@@ -956,6 +1053,8 @@ func _validate_bounds_and_ground(path: Dictionary, class_id: int, start_height: 
 		var side := Vector2(-tangent.y, tangent.x)
 		if absf(point.x) + half_total > half_width - 0.5 or absf(point.y) + half_total > half_height - 0.5:
 			return "ROAD IS OUTSIDE THE MAP"
+		if building_road_check.is_valid() and bool(building_road_check.call(point, half_total + 0.35)):
+			return "ROAD CROSSES A BUILDING"
 		var target := lerpf(start_height, end_height, ts[i])
 		var center_height := _terrain.get_height_at(point.x, point.y)
 		if absf(center_height - target) > MAX_TERRAIN_DELTA:
@@ -1083,10 +1182,19 @@ func _fallback_preview(start: Vector2, finish: Vector2, class_id: int) -> Array:
 # Terrain and world integration
 # ---------------------------------------------------------------------------
 
+## Regrades the terrain with the road strokes plus any building pads. Building
+## placement calls this after a change so road and building edits share one
+## deterministic grading pass.
+func regrade_world() -> void:
+	_apply_terrain_grading()
+
+
 func _apply_terrain_grading() -> void:
 	if _terrain == null:
 		return
 	var strokes := _build_strokes()
+	if grading_extra_provider.is_valid():
+		strokes.append_array(grading_extra_provider.call())
 	_terrain.regrade_from_base(strokes)
 	terrain_reshaped.emit()
 

@@ -18,6 +18,7 @@ var _occupied: Dictionary = {}
 var _groups: Array = []
 var _group_nodes: Dictionary = {}
 var _road_blocked: Dictionary = {}
+var _building_blocked: Dictionary = {}
 
 
 ## Called by the city scene after each generation.
@@ -27,6 +28,7 @@ func rebuild(seed_value: int, terrain: Node3D) -> void:
 		child.queue_free()
 	_group_nodes.clear()
 	_road_blocked.clear()
+	_building_blocked.clear()
 	if _terrain == null:
 		return
 
@@ -151,6 +153,13 @@ func set_road_blocked(blocked: Dictionary) -> void:
 	_apply_visible_groups()
 
 
+## Buildings keep their own mask. Roads and buildings can change independently
+## without one mask erasing the other.
+func set_building_blocked(blocked: Dictionary) -> void:
+	_building_blocked = blocked
+	_apply_visible_groups()
+
+
 func _apply_visible_groups() -> void:
 	var active_names: Dictionary = {}
 	for group in _groups:
@@ -162,7 +171,8 @@ func _apply_visible_groups() -> void:
 		var visible_colors: Array[Color] = []
 		for i in transforms.size():
 			var transform: Transform3D = transforms[i]
-			if not _road_blocked.is_empty() and _road_blocked.has(_cell(transform.origin.x, transform.origin.z)):
+			var cell := _cell(transform.origin.x, transform.origin.z)
+			if _road_blocked.has(cell) or _building_blocked.has(cell):
 				continue
 			visible_transforms.append(transform)
 			if not colors.is_empty():
