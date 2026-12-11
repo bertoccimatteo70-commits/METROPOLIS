@@ -22,6 +22,7 @@ var _goal_position := Vector3.ZERO
 var _goal_size := 54.0
 var _size := 54.0
 var _dragging := false
+var _build_mode := false
 var _touches: Dictionary = {}
 var _pinch_distance := 0.0
 var _pinching := false
@@ -75,6 +76,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.device == InputEvent.DEVICE_ID_EMULATION:
 		return
 	if event is InputEventMouseButton:
+		if _build_mode and event.button_index == MOUSE_BUTTON_LEFT:
+			return
 		_handle_mouse_button(event)
 	elif event is InputEventMouseMotion and _dragging:
 		pan_screen(event.relative)
@@ -125,6 +128,16 @@ func reset_view() -> void:
 	_goal_size = _fit_size()
 	_size = _goal_size
 	camera.size = _size
+
+
+func set_build_mode(active: bool) -> void:
+	_build_mode = active
+	if active:
+		_dragging = false
+
+
+func is_build_mode() -> bool:
+	return _build_mode
 
 
 func get_target_position() -> Vector3:
@@ -202,7 +215,10 @@ func _handle_drag(event: InputEventScreenDrag) -> void:
 		_pinch_distance = distance
 		_pinching = true
 	elif _touches.size() == 1 and not _pinching:
-		pan_screen(event.relative)
+		# In build mode one finger aims the road preview and taps to confirm.
+		# Two-finger pinch still zooms, and WASD/right-drag still pan.
+		if not _build_mode:
+			pan_screen(event.relative)
 
 
 func _refresh_pinch() -> void:

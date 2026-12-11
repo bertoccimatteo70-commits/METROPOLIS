@@ -15,6 +15,9 @@ var _rng := RandomNumberGenerator.new()
 var _forest := FastNoiseLite.new()
 var _terrain: CityTerrain
 var _occupied: Dictionary = {}
+var _groups: Array = []
+var _group_nodes: Dictionary = {}
+var _road_blocked: Dictionary = {}
 
 
 ## Called by the city scene after each generation.
@@ -22,6 +25,8 @@ func rebuild(seed_value: int, terrain: Node3D) -> void:
 	_terrain = terrain as CityTerrain
 	for child in get_children():
 		child.queue_free()
+	_group_nodes.clear()
+	_road_blocked.clear()
 	if _terrain == null:
 		return
 
@@ -126,13 +131,78 @@ func rebuild(seed_value: int, terrain: Node3D) -> void:
 		))
 		reed_colors.append((reed_palette[_rng.randi() % reed_palette.size()] as Color).srgb_to_linear())
 
-	_add_multimesh("Trunks", _trunk_mesh(), trunks, [])
-	_add_multimesh("BroadCrowns", _sphere_mesh(0.62, 1.0), broad_crowns, broad_colors)
-	_add_multimesh("PineLower", _cone_mesh(0.72, 1.65), pine_lower, pine_lower_colors, true)
-	_add_multimesh("PineUpper", _cone_mesh(0.48, 1.2), pine_upper, pine_upper_colors, true)
-	_add_multimesh("Bushes", _sphere_mesh(0.42, 0.55), bushes, bush_colors, false)
-	_add_multimesh("Rocks", _sphere_mesh(0.42, 0.7), rocks, rock_colors, true)
-	_add_multimesh("Reeds", _reed_mesh(), reeds, reed_colors, false)
+	_groups = [
+		{"name": "Trunks", "mesh": _trunk_mesh(), "transforms": trunks, "colors": [], "shadows": true},
+		{"name": "BroadCrowns", "mesh": _sphere_mesh(0.62, 1.0), "transforms": broad_crowns, "colors": broad_colors, "shadows": true},
+		{"name": "PineLower", "mesh": _cone_mesh(0.72, 1.65), "transforms": pine_lower, "colors": pine_lower_colors, "shadows": true},
+		{"name": "PineUpper", "mesh": _cone_mesh(0.48, 1.2), "transforms": pine_upper, "colors": pine_upper_colors, "shadows": true},
+		{"name": "Bushes", "mesh": _sphere_mesh(0.42, 0.55), "transforms": bushes, "colors": bush_colors, "shadows": false},
+		{"name": "Rocks", "mesh": _sphere_mesh(0.42, 0.7), "transforms": rocks, "colors": rock_colors, "shadows": true},
+		{"name": "Reeds", "mesh": _reed_mesh(), "transforms": reeds, "colors": reed_colors, "shadows": false},
+	]
+	_apply_visible_groups()
+
+
+## Called by the road system after every road edit. Trees that would stand in
+## a road are removed from the visible MultiMeshes; removing a road brings the
+## original trees back because the source transforms are kept.
+func set_road_blocked(blocked: Dictionary) -> void:
+	_road_blocked = blocked
+	_apply_visible_groups()
+
+
+func _apply_visible_groups() -> void:
+	var active_names: Dictionary = {}
+	for group in _groups:
+		var group_name := String(group["name"])
+		active_names[group_name] = true
+		var transforms: Array = group["transforms"]
+		var colors: Array = group["colors"]
+		var visible_transforms: Array[Transform3D] = []
+		var visible_colors: Array[Color] = []
+		for i in transforms.size():
+			var transform: Transform3D = transforms[i]
+			if not _road_blocked.is_empty() and _road_blocked.has(_cell(transform.origin.x, transform.origin.z)):
+				continue
+			visible_transforms.append(transform)
+			if not colors.is_empty():
+				visible_colors.append(colors[i])
+		var node: MultiMeshInstance3D = _group_nodes.get(group_name)
+		if visible_transforms.is_empty():
+			if node != null:
+				node.visible = false
+			continue
+		var multimesh := MultiMesh.new()
+		multimesh.transform_format = MultiMesh.TRANSFORM_3D
+		multimesh.use_colors = not visible_colors.is_empty()
+		multimesh.mesh = group["mesh"]
+		multimesh.instance_count = visible_transforms.size()
+		for i in visible_transforms.size():
+			multimesh.set_instance_transform(i, visible_transforms[i])
+			if not visible_colors.is_empty():
+				multimesh.set_instance_color(i, visible_colors[i])
+		if node == null:
+			node = MultiMeshInstance3D.new()
+			node.name = group_name
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if bool(group["shadows"]) else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(node)
+			_group_nodes[group_name] = node
+		node.multimesh = multimesh
+		node.visible = true
+	for group_name in _group_nodes.keys():
+		if not active_names.has(group_name):
+			var node: MultiMeshInstance3D = _group_nodes[group_name]
+			if is_instance_valid(node):
+				node.queue_free()
+			_group_nodes.erase(group_name)
+
+
+func get_visible_prop_count() -> int:
+	var total := 0
+	for node in _group_nodes.values():
+		if is_instance_valid(node) and node.visible and node.multimesh != null:
+			total += node.multimesh.instance_count
+	return total
 
 
 func _find_spot(min_height: float, max_slope: float, needs_forest: bool, spacing: float, max_height := 1000.0) -> Vector3:
@@ -180,25 +250,6 @@ func _occupy(x: float, z: float) -> void:
 func _cell(x: float, z: float) -> Vector2i:
 	return Vector2i(floori(x / 2.0), floori(z / 2.0))
 
-
-func _add_multimesh(node_name: String, mesh: Mesh, transforms: Array[Transform3D], colors: Array[Color], shadows := true) -> void:
-	if transforms.is_empty():
-		return
-	var multimesh := MultiMesh.new()
-	multimesh.transform_format = MultiMesh.TRANSFORM_3D
-	multimesh.use_colors = not colors.is_empty()
-	multimesh.mesh = mesh
-	multimesh.instance_count = transforms.size()
-	for i in transforms.size():
-		multimesh.set_instance_transform(i, transforms[i])
-		if not colors.is_empty():
-			multimesh.set_instance_color(i, colors[i])
-
-	var instance := MultiMeshInstance3D.new()
-	instance.name = node_name
-	instance.multimesh = multimesh
-	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(instance)
 
 
 func _standard(color: Color, use_vertex_color := false) -> StandardMaterial3D:
