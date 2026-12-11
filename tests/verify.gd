@@ -55,6 +55,7 @@ func _run() -> void:
 	await _verify_camera()
 	await _verify_menu(settings)
 	await _verify_city(settings)
+	await _verify_roads(settings)
 	settings.set_map_size(64)
 	_finish()
 
@@ -222,6 +223,196 @@ func _verify_city(settings: Node) -> void:
 	_check(city.get_node("HUD").get_node("Root/Margin/Stack/Top/Brand/Pad/Stack/SeedLabel").text.contains("128 × 128"), "HUD shows the map size")
 	_check(rig.get_map_size() == Vector2i(128, 128), "camera follows the map size")
 	print("VERIFY_CITY loaded=%d/%d chunks" % [terrain.get_chunk_count(), terrain.get_total_chunk_count()])
+	city.queue_free()
+	await process_frame
+
+
+func _verify_roads(settings: Node) -> void:
+	settings.map_size = 128
+	settings.map_seed = 424242
+	var city = load("res://scenes/city.tscn").instantiate()
+	root.add_child(city)
+	await process_frame
+	var terrain = city.get_node("Terrain")
+	var roads = city.get_node("Roads")
+	var renderer = city.get_node("Roads/RoadRenderer")
+	var hud = city.get_node("HUD")
+	var guard := 0
+	while (terrain.is_generating() or not roads.is_map_ready()) and guard < 900:
+		await process_frame
+		guard += 1
+	_check(roads.is_map_ready(), "road system is ready")
+
+	var spots: Array[Vector2] = []
+	var limit := 62
+	for z in range(-limit, limit + 1, 3):
+		for x in range(-limit, limit + 1, 3):
+			var p := Vector2(float(x), float(z))
+			if terrain.get_height_at(p.x, p.y) > terrain.water_level + 1.0 and terrain.get_slope_at(p.x, p.y) < 0.12:
+				spots.append(p)
+	_check(spots.size() > 10, "road test has flat candidates")
+
+	var a := Vector2(2, -43)
+	var b := Vector2(-4, -19)
+	var first: Dictionary = roads.plan_segment(a, b, a.lerp(b, 0.5), 0, false)
+	_check(bool(first.get("valid", false)), "straight road plan is valid")
+	if not bool(first.get("valid", false)):
+		city.queue_free()
+		await process_frame
+		return
+	a = first["start_point"]
+	b = first["end_point"]
+	var preview := RoadGeometry.build_preview_edges(first["network"], first["new_edge_ids"], 0.35)
+	_check(not preview.is_empty() and preview[0].size() > 0, "placement preview has geometry")
+	_check(roads.build_plan(first), "straight road builds")
+	roads.update_visibility(terrain.get_loaded_chunk_coords())
+	var stats: Dictionary = roads.get_network().network_stats()
+	_check(int(stats["edges"]) == 1, "straight road is one edge")
+	_check(int(stats["ends"]) == 2, "straight road has two dead ends")
+	_check(renderer.get_built_tile_count() > 0 and renderer.get_triangle_count() > 0, "road mesh tiles are built")
+	_check(renderer.get_visible_tile_count() > 0, "road mesh tiles are visible")
+	print("VERIFY_ROAD straight edges=%d tiles=%d tris=%d" % [int(stats["edges"]), renderer.get_built_tile_count(), renderer.get_triangle_count()])
+
+	# The graded terrain under the ribbon must not cover the asphalt.
+	var road_edge: RoadNetwork.EdgeData = roads.get_network().edges[first["new_edge_ids"][0]]
+	var middle: Vector2 = a.lerp(b, 0.5)
+	var surface_y: float = roads.get_network().edge_height(road_edge, 0.5) + 0.055
+	var cx := floori((middle.x + 64.0) / 16.0)
+	var cz := floori((middle.y + 64.0) / 16.0)
+	var chunk: MeshInstance3D = terrain.get_node_or_null("Chunks/Chunk_%02d_%02d" % [cx, cz])
+	_check(chunk != null and chunk.mesh != null, "terrain chunk under the road exists")
+	if chunk != null and chunk.mesh != null:
+		var arrays := chunk.mesh.surface_get_arrays(0)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var nearest := INF
+		var nearest_y := 0.0
+		for vertex in vertices:
+			var distance := Vector2(vertex.x, vertex.z).distance_to(middle)
+			if distance < nearest:
+				nearest = distance
+				nearest_y = vertex.y
+		_check(nearest < 1.5, "terrain mesh vertex near the road")
+		_check(nearest_y <= surface_y + 0.25, "graded terrain mesh stays below the road surface")
+		print("VERIFY_ROAD_GRADE mesh=%.2f road=%.2f" % [nearest_y, surface_y])
+
+	var tiles: Dictionary = RoadGeometry.build_tiles(roads.get_network(), 16.0, Vector2(-64, -64))
+	var geometry_ok := true
+	for key in tiles:
+		for layer in tiles[key]:
+			var surface = tiles[key][layer]
+			if surface == null or surface.is_empty():
+				continue
+			for index in surface.indices:
+				if int(index) < 0 or int(index) >= surface.vertices.size():
+					geometry_ok = false
+	_check(geometry_ok, "road mesh indices are in range")
+
+	var normal := (b - a).normalized().orthogonal()
+	var mid: Vector2 = a.lerp(b, 0.5)
+	var cross_plan: Dictionary = roads.plan_segment(mid + normal * 16.0, mid - normal * 16.0, mid, 0, false)
+	_check(bool(cross_plan.get("valid", false)), "cross road plan is valid")
+	if bool(cross_plan.get("valid", false)):
+		_check(roads.build_plan(cross_plan), "cross road builds")
+		stats = roads.get_network().network_stats()
+		_check(int(stats["cross"]) >= 1, "automatic four-way junction is detected")
+
+	var curve_plan := {}
+	for i in range(0, spots.size(), 2):
+		for j in range(i + 1, spots.size(), 7):
+			var c0: Vector2 = spots[i]
+			var c1: Vector2 = spots[j]
+			if c0.distance_to(c1) < 10.0 or c0.distance_to(c1) > 26.0:
+				continue
+			var bend: Vector2 = c0.lerp(c1, 0.5) + (c1 - c0).normalized().orthogonal() * 3.5
+			var plan: Dictionary = roads.plan_segment(c0, c1, bend, 1, true)
+			if bool(plan.get("valid", false)):
+				curve_plan = plan
+				break
+		if not curve_plan.is_empty():
+			break
+	_check(not curve_plan.is_empty(), "curved road plan is valid")
+	if not curve_plan.is_empty():
+		_check(roads.build_plan(curve_plan), "curved road builds")
+		var curve_edge: RoadNetwork.EdgeData = curve_plan["network"].edges[curve_plan["new_edge_ids"][0]]
+		var chord_mid: Vector2 = curve_edge.points[0].lerp(curve_edge.points[curve_edge.points.size() - 1], 0.5)
+		_check(curve_edge.control.distance_to(chord_mid) > 1.0, "curve has an off-line control point")
+
+	var round_plan := {}
+	for z in range(-26, 27, 3):
+		for x in range(-26, 27, 3):
+			var plan: Dictionary = roads.plan_roundabout(Vector2(x, z))
+			if bool(plan.get("valid", false)):
+				round_plan = plan
+				break
+		if not round_plan.is_empty():
+			break
+	_check(not round_plan.is_empty(), "roundabout plan is valid")
+	if not round_plan.is_empty():
+		var center: Vector2 = round_plan["start_point"]
+		_check(roads.build_plan(round_plan), "roundabout builds")
+		stats = roads.get_network().network_stats()
+		_check(int(stats["roundabouts"]) == 1, "roundabout is in the network")
+		var approach: Dictionary = roads.plan_segment(center + Vector2(0, 30), center + Vector2(0, 10), center, 0, false)
+		_check(bool(approach.get("valid", false)), "roundabout approach is valid")
+		if bool(approach.get("valid", false)):
+			_check(roads.build_plan(approach), "roundabout approach builds")
+			var rnode = roads.get_network().find_roundabout_near(center, 1.0)
+			_check(rnode != null and rnode.edges.size() == 1, "roundabout has one connected approach")
+			var demo: Dictionary = roads.plan_demolition(center)
+			_check(bool(demo.get("valid", false)) and bool(demo.get("roundabout", false)), "roundabout demolition plan is valid")
+			if bool(demo.get("valid", false)):
+				_check(roads.build_plan(demo), "roundabout demolition builds")
+				_check(int(roads.get_network().network_stats()["roundabouts"]) == 0, "roundabout is removed from the network")
+
+	var start_node: RoadNetwork.NodeData = roads.get_network().find_node_near(a, 1.0)
+	_check(start_node != null, "straight road start node exists")
+	if start_node != null:
+		var short_plan: Dictionary = roads.plan_segment(start_node.position, start_node.position + normal * 5.0, start_node.position, 0, false)
+		_check(not bool(short_plan.get("valid", false)), "short stub at a junction is rejected")
+		_check(String(short_plan.get("reason", "")).contains("TOO SHORT"), "short stub reports its reason")
+	var tangent := (b - a).normalized()
+	var overlap: Dictionary = roads.plan_segment(a + normal * 2.0 - tangent * 12.0, b + normal * 2.0 + tangent * 12.0, a.lerp(b, 0.5) + normal * 2.0, 0, false)
+	_check(not bool(overlap.get("valid", false)), "overlapping road is rejected")
+	var water: Dictionary = roads.plan_segment(Vector2(31, 31), Vector2(39, 31), Vector2(35, 31), 0, false)
+	_check(not bool(water.get("valid", false)) and String(water.get("reason", "")).contains("WATER"), "water placement is rejected")
+
+	_check(hud.get_node("Root/Margin/Stack/Workspace/Dock/Pad/Stack/Header/RoadStats").text.contains("ROAD"), "HUD road count is updated")
+	var saved_edges: int = roads.get_network().edges.size()
+	_check(roads.save_network(), "road network saves")
+	_check(FileAccess.file_exists("user://road_network.json"), "road save file exists")
+	_check(roads.load_network(), "road network loads")
+	_check(roads.get_network().edges.size() == saved_edges, "load restores the road count")
+	print("VERIFY_ROAD_NETWORK edges=%d junctions=%d" % [saved_edges, int(roads.get_network().network_stats()["junctions"])])
+
+	roads.set_tool(RoadSystem.Tool.NONE)
+	var key := InputEventKey.new()
+	key.keycode = KEY_1
+	key.pressed = true
+	Input.parse_input_event(key)
+	await process_frame
+	_check(roads.tool == RoadSystem.Tool.STRAIGHT, "keyboard 1 selects the straight tool")
+	roads.cancel_placement()
+	var mouse := InputEventMouseButton.new()
+	mouse.button_index = MOUSE_BUTTON_LEFT
+	mouse.pressed = true
+	mouse.position = Vector2(640, 360)
+	Input.parse_input_event(mouse)
+	await process_frame
+	_check(roads.stage == RoadSystem.Stage.WAIT_END, "mouse click starts a road")
+	roads.cancel_placement()
+	var touch := InputEventScreenTouch.new()
+	touch.index = 0
+	touch.device = 1
+	touch.position = Vector2(640, 360)
+	touch.pressed = true
+	Input.parse_input_event(touch)
+	await process_frame
+	touch.pressed = false
+	Input.parse_input_event(touch)
+	await process_frame
+	_check(roads.stage == RoadSystem.Stage.WAIT_END, "touch tap starts a road")
+	roads.cancel_placement()
+
 	city.queue_free()
 	await process_frame
 
