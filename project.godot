@@ -6,8 +6,8 @@ config_version=5
 [application]
 
 config/name="METROPOLIS"
-config/description="Isometric 3D city builder. Day 2 complete: procedural maps, streaming chunks and larger maps."
-config/version="0.2.1"
+config/description="Isometric 3D city builder. Day 3 complete: procedural maps, streaming chunks and a road network."
+config/version="0.3.0"
 run/main_scene="res://scenes/main_menu.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://icon.svg"
