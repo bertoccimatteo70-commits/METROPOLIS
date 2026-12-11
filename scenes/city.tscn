@@ -1,4 +1,4 @@
-[gd_scene load_steps=13 format=3]
+[gd_scene load_steps=14 format=3]
 
 [ext_resource type="Script" path="res://scripts/world/city.gd" id="1_city"]
 [ext_resource type="Script" path="res://scripts/world/terrain.gd" id="2_terrain"]
@@ -7,6 +7,7 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/hud.tscn" id="5_hud"]
 [ext_resource type="Shader" path="res://shaders/water.gdshader" id="6_water"]
 [ext_resource type="Script" path="res://scripts/world/water.gd" id="7_water"]
+[ext_resource type="Script" path="res://scripts/roads/road_system.gd" id="8_roads"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_city"]
 sky_top_color = Color(0.164706, 0.309804, 0.419608, 1)
@@ -83,6 +84,9 @@ script = ExtResource("7_water")
 
 [node name="Props" type="Node3D" parent="."]
 script = ExtResource("3_props")
+
+[node name="Roads" type="Node3D" parent="."]
+script = ExtResource("8_roads")
 
 [node name="CameraRig" type="Node3D" parent="."]
 script = ExtResource("4_rig")
